@@ -1,0 +1,2779 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="pillowfort:mobile-ready">
+  <title>RustFall</title>
+  <link rel="icon" type="image/png" href="assets/optimized/ui/rustfall_logo.webp">
+  <style>
+    @font-face {
+      font-family: 'ChakraPetch';
+      src: url('assets/fonts/ChakraPetch-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'ChakraPetch';
+      src: url('assets/fonts/ChakraPetch-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'SpaceMono';
+      src: url('assets/fonts/SpaceMono-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --accent: #ff6a24;
+      --accent-glow: rgba(255, 90, 31, 0.48);
+      --rust-bright: #c96f3c;
+      --rust-mid: #8f4421;
+      --rust-dark: #4f2310;
+      --steel-light: #6d767e;
+      --steel-mid: #32383e;
+      --steel-dark: #1d2126;
+      --steel-deep: #111418;
+      --magma: #ff521b;
+      --magma-hot: #ff9436;
+      --danger: #ff4422;
+      --bg-plate: rgba(14, 16, 20, 0.84);
+      --border-plate: rgba(176, 134, 108, 0.28);
+      --text-main: #f4efe9;
+      --text-muted: #a9b2bc;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #090b10;
+      color: var(--text-main);
+      font-family: 'ChakraPetch', system-ui, sans-serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Full-screen VFX flashes & Photosensitive-Safe High-Speed / Dash VFX */
+    #screen-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.14s ease-out;
+      z-index: 5;
+    }
+
+    /* Crisnow 90s Industrial Sci-Fi Telescopic Sniper Scope */
+    #sniper-scope {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9;
+      display: none;
+      opacity: 0;
+      transition: opacity 0.10s ease-out;
+      background:
+        radial-gradient(circle at 50% 50%, transparent 0%, transparent 33%, rgba(6, 14, 24, 0.35) 36%, rgba(4, 7, 12, 0.96) 44%, #030508 100%),
+        repeating-linear-gradient(180deg, rgba(56, 189, 248, 0.03) 0px, rgba(56, 189, 248, 0.03) 1px, transparent 1px, transparent 3px);
+    }
+    #sniper-scope.active {
+      display: block;
+      opacity: 1;
+    }
+    .scope-ring {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(74vmin, 620px);
+      height: min(74vmin, 620px);
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 3px solid rgba(56, 189, 248, 0.55);
+      box-shadow:
+        0 0 0 2px rgba(10, 14, 22, 0.92),
+        0 0 28px rgba(56, 189, 248, 0.25),
+        inset 0 0 36px rgba(4, 12, 22, 0.72);
+    }
+    .scope-h {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent 8%, rgba(56, 189, 248, 0.85) 35%, rgba(56, 189, 248, 0.28) 48%, rgba(56, 189, 248, 0.28) 52%, rgba(56, 189, 248, 0.85) 65%, transparent 92%);
+    }
+    .scope-v {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: linear-gradient(180deg, transparent 8%, rgba(56, 189, 248, 0.85) 35%, rgba(56, 189, 248, 0.28) 48%, rgba(56, 189, 248, 0.28) 52%, rgba(56, 189, 248, 0.85) 65%, transparent 92%);
+    }
+    .scope-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 10px #38bdf8, 0 0 3px #ffffff;
+    }
+    .scope-ticks {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 140px;
+      height: 140px;
+      transform: translate(-50%, -50%);
+      border: 1px dashed rgba(56, 189, 248, 0.42);
+      border-radius: 50%;
+    }
+    .scope-tag {
+      position: absolute;
+      bottom: 11%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'SpaceMono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #7dd3fc;
+      background: rgba(6, 10, 18, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      padding: 3px 10px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+    .scope-zoom-meter {
+      position: absolute;
+      bottom: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(6, 10, 18, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 3px 6px;
+      border-radius: 4px;
+    }
+    .scope-zoom-step {
+      font-family: 'SpaceMono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: rgba(125, 211, 252, 0.55);
+      padding: 2px 7px;
+      border-radius: 2px;
+      border: 1px solid transparent;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .scope-zoom-step.active {
+      color: #ffffff;
+      background: rgba(56, 189, 248, 0.32);
+      border-color: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+    }
+
+    #hud-zoom-pill {
+      display: none;
+      margin-top: 4px;
+      font-family: 'SpaceMono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #7dd3fc;
+      background: rgba(8, 16, 28, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      padding: 2px 7px;
+      border-radius: 3px;
+      text-align: center;
+    }
+    #hud-zoom-pill.visible { display: block; }
+    #hud-zoom-pill.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+
+    /* HUD Layer */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+    #hud.visible { display: block; }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .hud-plate {
+      background: var(--bg-plate);
+      border: 1px solid var(--border-plate);
+      border-left: 3px solid var(--accent);
+      backdrop-filter: blur(6px);
+      padding: 8px 14px;
+      border-radius: 4px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .zone-label {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .zone-name {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+    }
+    .cp-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .hud-top-right {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .timer-plate {
+      text-align: right;
+      border-left: 1px solid var(--border-plate);
+      border-right: 3px solid var(--accent);
+    }
+    .timer-val {
+      font-family: 'SpaceMono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .speed-val {
+      font-family: 'SpaceMono', monospace;
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      background: var(--bg-plate);
+      border: 1px solid var(--border-plate);
+      color: var(--text-main);
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-btn:hover, .icon-btn:focus-visible {
+      border-color: var(--accent);
+      outline: none;
+    }
+
+    /* Center Crosshair & Hitmarker */
+    #crosshair-wrap {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      width: 36px;
+      height: 36px;
+    }
+    .ch-line {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+    }
+    .ch-t { width: 2px; height: 7px; left: 17px; top: 4px; }
+    .ch-b { width: 2px; height: 7px; left: 17px; bottom: 4px; }
+    .ch-l { height: 2px; width: 7px; top: 17px; left: 4px; }
+    .ch-r { height: 2px; width: 7px; top: 17px; right: 4px; }
+    .ch-dot {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--accent);
+      left: 16px;
+      top: 16px;
+      box-shadow: 0 0 6px var(--accent);
+    }
+    #hitmarker {
+      position: absolute;
+      inset: 4px;
+      opacity: 0;
+      transition: opacity 0.08s ease-out;
+    }
+    #hitmarker.active { opacity: 1; }
+    #hitmarker::before, #hitmarker::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 20px;
+      height: 2px;
+      background: #ff5533;
+      box-shadow: 0 0 6px #ff5533;
+    }
+    #hitmarker.crit::before, #hitmarker.crit::after {
+      width: 24px;
+      height: 2.5px;
+      background: #38bdf8;
+      box-shadow: 0 0 10px #38bdf8, 0 0 4px #ffffff;
+    }
+    #hitmarker::before { transform: translate(-50%, -50%) rotate(45deg); }
+    #hitmarker::after { transform: translate(-50%, -50%) rotate(-45deg); }
+
+    /* Contextual Hint / Portal Banner */
+    #zone-banner {
+      position: fixed;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(7, 10, 20, 0.90);
+      border: 1px solid var(--accent);
+      padding: 8px 20px;
+      border-radius: 4px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-main);
+      box-shadow: 0 0 20px var(--accent-glow);
+      opacity: 0;
+      transition: opacity 0.22s ease;
+      pointer-events: none;
+      max-width: 85vw;
+    }
+    #zone-banner.show { opacity: 1; }
+
+    /* Non-intrusive Special Ability Proc Toast */
+    #ability-toast {
+      position: fixed;
+      bottom: 66px;
+      left: 50%;
+      transform: translate(-50%, 6px);
+      background: rgba(7, 10, 20, 0.92);
+      border: 1px solid var(--toast-color, var(--accent));
+      border-left: 4px solid var(--toast-color, var(--accent));
+      padding: 6px 16px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #ffffff;
+      box-shadow: 0 0 18px var(--toast-glow, var(--accent-glow)), 0 4px 14px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      pointer-events: none;
+      white-space: nowrap;
+      max-width: 86vw;
+      z-index: 12;
+    }
+    #ability-toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+    .ability-toast-icon {
+      color: var(--toast-color, var(--accent));
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    #hint-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 46%;
+      transform: translateX(-50%);
+      background: rgba(7, 10, 18, 0.80);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      color: #dce7f7;
+      text-align: center;
+      max-width: min(370px, calc(100vw - 760px));
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Bottom HUD Clusters */
+    .hud-bottom {
+      position: fixed;
+      left: max(16px, env(safe-area-inset-left));
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(14px, env(safe-area-inset-bottom));
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .hud-left-cluster {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 296px;
+      max-width: 42vw;
+    }
+
+    /* Runner Special Ability Module */
+    .ability-plate {
+      background: rgba(7, 10, 18, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-left: 3px solid var(--accent);
+      backdrop-filter: blur(6px);
+      padding: 6px 11px 7px;
+      border-radius: 4px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      transition: border-color 0.15s, box-shadow 0.18s, background 0.18s;
+    }
+    .ability-plate.proc {
+      border-color: var(--accent);
+      background: rgba(16, 24, 42, 0.94);
+      box-shadow: 0 0 18px var(--accent-glow), 0 4px 16px rgba(0, 0, 0, 0.55);
+    }
+    .ability-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .ability-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .ability-icon {
+      width: 15px;
+      height: 15px;
+      color: var(--accent);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ability-name {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: #e6effb;
+      white-space: nowrap;
+    }
+    .ability-status {
+      font-family: 'SpaceMono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      white-space: nowrap;
+      text-shadow: 0 0 8px rgba(0, 0, 0, 0.85);
+    }
+    .ability-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      margin-top: 5px;
+      overflow: hidden;
+    }
+    .ability-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+      transition: width 0.08s linear;
+    }
+
+    /* Runner Health Plate (steady, non-strobing colors for photosensitivity safety) */
+    .health-plate {
+      --hp-color: #22e5a8;
+      --hp-glow: rgba(34, 229, 168, 0.32);
+      background: rgba(7, 10, 18, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-left: 4px solid var(--hp-color);
+      padding: 9px 13px 10px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+    }
+    .health-plate.hp-high {
+      --hp-color: #22e5a8;
+      --hp-glow: rgba(34, 229, 168, 0.32);
+    }
+    .health-plate.hp-mid {
+      --hp-color: #f59e0b;
+      --hp-glow: rgba(245, 158, 11, 0.36);
+    }
+    .health-plate.hp-low {
+      --hp-color: #ff453a;
+      --hp-glow: rgba(255, 69, 58, 0.45);
+      border-color: rgba(255, 69, 58, 0.85);
+      box-shadow: 0 0 12px rgba(255, 69, 58, 0.35), 0 4px 18px rgba(0, 0, 0, 0.5);
+    }
+    .health-plate.hp-hit {
+      background: rgba(38, 14, 16, 0.90);
+    }
+
+    .runner-head-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .runner-id-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .runner-emblem {
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .runner-tag {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      color: #ffffff;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .runner-badge-pill {
+      font-family: 'SpaceMono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+
+    .health-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .health-num-group {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .health-num {
+      font-family: 'SpaceMono', monospace;
+      font-size: 34px;
+      font-weight: 700;
+      line-height: 0.95;
+      color: var(--hp-color);
+      text-shadow: 0 0 10px var(--hp-glow), 0 2px 4px rgba(0, 0, 0, 0.9);
+    }
+    .health-max {
+      font-family: 'SpaceMono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .health-label {
+      font-size: 11px;
+      letter-spacing: 0.10em;
+      color: #c5d4e8;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .health-plate.hp-low .health-label {
+      color: #ff6b60;
+    }
+
+    .bar-track {
+      position: relative;
+      width: 100%;
+      height: 12px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 3px;
+      margin-top: 7px;
+      overflow: hidden;
+    }
+    .bar-track::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        90deg,
+        transparent 0,
+        transparent calc(10% - 1px),
+        rgba(6, 9, 16, 0.55) calc(10% - 1px),
+        rgba(6, 9, 16, 0.55) 10%
+      );
+      pointer-events: none;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--hp-color);
+      box-shadow: 0 0 12px var(--hp-glow);
+      transition: width 0.10s ease-out, background 0.18s ease;
+    }
+
+    /* Bottom-Right: Active Weapon + Ammo/Charge + Quick-Switch Slots */
+    .hud-right-cluster {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      width: 316px;
+      max-width: 46vw;
+    }
+    .hud-right-cluster.wide-arsenal {
+      width: 440px;
+      max-width: 54vw;
+    }
+
+    .active-weapon-plate {
+      --wep-color: #ffe033;
+      width: 100%;
+      background: rgba(7, 10, 18, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-right: 4px solid var(--wep-color);
+      border-left: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
+      padding: 8px 13px 9px;
+      border-radius: 4px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+    }
+    .aw-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .aw-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .aw-icon {
+      width: 32px;
+      height: 26px;
+      color: var(--wep-color);
+      filter: drop-shadow(0 0 6px var(--wep-color));
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .aw-meta {
+      min-width: 0;
+    }
+    .aw-type {
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--wep-color);
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .aw-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+    .aw-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .aw-ammo-val {
+      font-family: 'SpaceMono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 0 10px rgba(0, 0, 0, 0.85);
+    }
+    .aw-ammo-state {
+      font-family: 'SpaceMono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--wep-color);
+      margin-top: 2px;
+    }
+    .aw-ammo-state.cycling {
+      color: #f59e0b;
+    }
+    .aw-charge-track {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      margin-top: 7px;
+      overflow: hidden;
+    }
+    .aw-charge-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--wep-color);
+      box-shadow: 0 0 10px var(--wep-color);
+    }
+
+    .weapon-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      width: 100%;
+      pointer-events: auto;
+    }
+    .weapon-bar.slots-4 {
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+    .weapon-bar.slots-5 {
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .wep-slot {
+      --slot-color: #ffe033;
+      background: rgba(7, 10, 18, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #b7c6dc;
+      font-family: 'ChakraPetch', sans-serif;
+      border-radius: 4px;
+      padding: 6px 7px;
+      cursor: pointer;
+      transition: border-color 0.14s, transform 0.12s, background 0.14s, color 0.14s;
+      text-align: left;
+      min-height: 44px;
+      min-width: 0;
+    }
+    .wep-slot:hover {
+      border-color: rgba(255, 255, 255, 0.42);
+      color: #ffffff;
+    }
+    .wep-slot.active {
+      border-color: var(--slot-color);
+      background: rgba(16, 22, 36, 0.96);
+      color: #ffffff;
+      box-shadow: 0 0 14px color-mix(in srgb, var(--slot-color) 42%, transparent);
+      transform: translateY(-2px);
+    }
+    .wep-slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .wep-key {
+      font-family: 'SpaceMono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 0 5px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.10);
+      color: var(--slot-color);
+      line-height: 1.45;
+    }
+    .wep-slot.active .wep-key {
+      background: var(--slot-color);
+      color: #060910;
+    }
+    .wep-mini-icon {
+      width: 18px;
+      height: 14px;
+      color: var(--slot-color);
+      opacity: 0.72;
+      flex-shrink: 0;
+    }
+    .wep-slot.active .wep-mini-icon {
+      opacity: 1;
+    }
+    .wep-name {
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .wep-cd-track {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      margin-top: 4px;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .wep-cd-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--slot-color);
+    }
+
+    #pointer-hint {
+      position: fixed;
+      top: 56%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(9, 12, 22, 0.80);
+      border: 1px solid var(--accent);
+      padding: 6px 14px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      pointer-events: none;
+      display: none;
+    }
+    #pointer-hint.show { display: block; }
+
+    /* Modal Overlays (Title, Pause, Settings, Victory) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      background: radial-gradient(circle at 50% 42%, rgba(10, 14, 24, 0.48) 0%, rgba(6, 8, 14, 0.86) 100%);
+    }
+    .overlay.visible { display: flex; }
+    #settings-overlay { z-index: 40; }
+
+    /* Title Screen Backdrop & RustFall Industrial Menu System */
+    #title-overlay {
+      background: radial-gradient(ellipse 80% 60% at 50% 30%, #2c1913 0%, #151114 55%, #090b10 100%);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow: hidden;
+    }
+    #title-overlay[data-view="home"] {
+      align-items: center;
+      justify-content: center;
+      padding: clamp(14px, 3vh, 28px) 16px clamp(14px, 3vh, 26px);
+    }
+    .title-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .title-backdrop-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 22%;
+      display: block;
+      filter: contrast(1.10) saturate(1.06) brightness(0.90);
+      transform: scale(1.015);
+      transition: filter 0.25s ease, transform 0.25s ease;
+    }
+    #title-overlay:not([data-view="home"]) .title-backdrop-img {
+      filter: contrast(1.08) saturate(0.68) brightness(0.30) blur(2.5px);
+      transform: scale(1.04);
+    }
+    .title-backdrop::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background:
+        radial-gradient(ellipse 68% 36% at 50% 20%, rgba(255, 92, 28, 0.16) 0%, transparent 66%),
+        radial-gradient(ellipse 48% 44% at 50% 60%, rgba(12, 10, 10, 0.56) 0%, transparent 74%),
+        linear-gradient(
+          180deg,
+          rgba(8, 7, 8, 0.34) 0%,
+          rgba(8, 7, 8, 0.14) 28%,
+          rgba(8, 7, 8, 0.42) 66%,
+          rgba(5, 5, 7, 0.90) 100%
+        ),
+        radial-gradient(circle at 50% 48%, transparent 40%, rgba(4, 4, 6, 0.82) 100%);
+    }
+    .title-backdrop::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      background-image: repeating-linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.022) 0px,
+        rgba(255, 255, 255, 0.022) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+      box-shadow: inset 0 0 0 1px rgba(201, 111, 60, 0.28), inset 0 0 96px rgba(4, 4, 6, 0.84);
+    }
+    .title-frame-hud {
+      position: absolute;
+      inset: 10px;
+      z-index: 1;
+      pointer-events: none;
+      border: 1px solid rgba(138, 148, 156, 0.14);
+      background:
+        linear-gradient(to right, var(--magma) 24px, transparent 24px) 0 0 / 100% 2px no-repeat,
+        linear-gradient(to bottom, var(--magma) 24px, transparent 24px) 0 0 / 2px 100% no-repeat,
+        linear-gradient(to left, var(--rust-bright) 24px, transparent 24px) 100% 0 / 100% 2px no-repeat,
+        linear-gradient(to bottom, var(--rust-bright) 24px, transparent 24px) 100% 0 / 2px 100% no-repeat,
+        linear-gradient(to right, var(--rust-bright) 24px, transparent 24px) 0 100% / 100% 2px no-repeat,
+        linear-gradient(to top, var(--rust-bright) 24px, transparent 24px) 0 100% / 2px 100% no-repeat,
+        linear-gradient(to left, var(--magma) 24px, transparent 24px) 100% 100% / 100% 2px no-repeat,
+        linear-gradient(to top, var(--magma) 24px, transparent 24px) 100% 100% / 2px 100% no-repeat;
+      opacity: 0.82;
+    }
+
+    .menu-view {
+      position: relative;
+      z-index: 2;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
+    #title-overlay[data-view="home"] #menu-view-home {
+      display: flex;
+      gap: clamp(10px, 2.2vh, 18px);
+    }
+    #title-overlay[data-view="worlds"] #menu-view-worlds { display: flex; }
+    #title-overlay[data-view="runners"] #menu-view-runners { display: flex; }
+
+    /* Official RustFall Logo Showcase */
+    .title-logo-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: min(860px, 92vw);
+      pointer-events: none;
+      margin-bottom: 2px;
+    }
+    .title-logo-img {
+      display: block;
+      width: clamp(320px, 54vw, 760px);
+      max-height: 26vh;
+      height: auto;
+      object-fit: contain;
+      filter:
+        drop-shadow(0 10px 20px rgba(0, 0, 0, 0.92))
+        drop-shadow(0 0 22px rgba(255, 82, 27, 0.24));
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* =========================================================================
+       UNIFIED 2D HAND-DRAWN COMIC INDUSTRIAL BULKHEAD UI SYSTEM
+       Matched to RustFall Reference Menu Aesthetic across all 6 menus:
+       Main Menu, Worlds, Runners, Options, Pause, and Victory
+       ========================================================================= */
+
+    :root {
+      --comic-ink: #121315;
+      --comic-cream: #f4e6ca;
+      --comic-cream-dim: #cbbda2;
+      --comic-amber: #ff9c3a;
+      --comic-amber-bright: #ffd98a;
+      --comic-green: #7cf078;
+      --comic-green-bright: #c8ffb8;
+      --comic-rust-drip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='120' viewBox='0 0 320 120'%3E%3Cg fill='none'%3E%3Cpath d='M92 0h16c-1 10-3 18-3 32 0 11-4 17-6 17s-4-8-5-18c-1-12-3-22-2-31z' fill='%237d3514' fill-opacity='.52'/%3E%3Cpath d='M97 0h6c0 9-1 19-1 30 0 6-2 10-3 10s-2-5-2-12V0z' fill='%239b471b' fill-opacity='.38'/%3E%3Cpath d='M238 0h12c-1 8-2 14-2 23 0 8-3 12-4 12s-3-6-4-14c-1-8-2-15-2-21z' fill='%23702d10' fill-opacity='.42'/%3E%3Cpath d='M22 0h9c0 6-1 12-2 16-1 3-3 3-4 0-1-5-2-10-3-16z' fill='%237a3212' fill-opacity='.34'/%3E%3Cpath d='M168 120h26c-4-7-8-14-13-16-6-2-10 6-13 16z' fill='%236d2b0e' fill-opacity='.32'/%3E%3Cpath d='M48 16l18 11M205 18l-16 14M276 86l15-10M136 96l19-7' stroke='%23121315' stroke-opacity='.55' stroke-width='1.4' stroke-linecap='round'/%3E%3Cpath d='M49 17l18 11M206 19l-16 14M277 87l15-10' stroke='%239aa3ac' stroke-opacity='.22' stroke-width='1' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+      --comic-orange-wear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='96' viewBox='0 0 400 96'%3E%3Cg fill='none'%3E%3Cpath d='M0 0h34l-14 15-8 14L0 42z' fill='%23677078' fill-opacity='.52'/%3E%3Cpath d='M0 64l18 12 16 20H0z' fill='%23596169' fill-opacity='.48'/%3E%3Cpath d='M364 96l18-16 18-18v34z' fill='%23666f77' fill-opacity='.52'/%3E%3Cpath d='M270 0h28l-12 9-10 4z' fill='%235f6770' fill-opacity='.36'/%3E%3Cpath d='M86 0h18c-2 11-5 19-6 29-1 7-4 10-6 6-3-6-5-21-6-35z' fill='%236e2208' fill-opacity='.45'/%3E%3Cpath d='M310 0h14c-1 9-3 18-4 25-1 5-4 6-5 2-2-6-4-16-5-27z' fill='%23661d06' fill-opacity='.42'/%3E%3Cpath d='M46 18l16 9M118 76l22-11M288 18l18 12M348 56l-18 13' stroke='%23180c06' stroke-opacity='.58' stroke-width='1.5' stroke-linecap='round'/%3E%3Cpath d='M47 19l16 9M119 77l22-11M289 19l18 12' stroke='%23ffba7a' stroke-opacity='.25' stroke-width='1' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+      --comic-hazard: repeating-linear-gradient(
+        -45deg,
+        #cfa02a 0px,
+        #cfa02a 9px,
+        #1e1d19 9px,
+        #1e1d19 18px
+      );
+      --comic-scanlines: repeating-linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.025) 0px,
+        rgba(255, 255, 255, 0.025) 1px,
+        rgba(0, 0, 0, 0.24) 1px,
+        rgba(0, 0, 0, 0.24) 3px
+      );
+    }
+
+    /* Core Heavy Chamfered Gunmetal Steel Bulkhead Frame */
+    .comic-bulkhead {
+      position: relative;
+      z-index: 2;
+      overflow: visible;
+      border-radius: 12px;
+      padding: clamp(24px, 2.9vh, 32px) clamp(24px, 2.8vw, 32px) clamp(22px, 2.6vh, 28px);
+      background:
+        /* Warm overhead glow spilled from the two caged amber bulkhead lamps */
+        radial-gradient(ellipse 26% 18% at 22% 0%, rgba(255, 166, 52, 0.24) 0%, transparent 72%),
+        radial-gradient(ellipse 26% 18% at 78% 0%, rgba(255, 166, 52, 0.24) 0%, transparent 72%),
+        /* Vertical rust drips & scratches */
+        var(--comic-rust-drip) 0 0 / 320px 120px repeat-x,
+        /* Grimy rusted patina along outer steel frame */
+        radial-gradient(ellipse 40% 24% at 15% 100%, rgba(128, 54, 18, 0.26) 0%, transparent 72%),
+        radial-gradient(ellipse 42% 24% at 86% 96%, rgba(122, 48, 16, 0.24) 0%, transparent 72%),
+        /* Recessed dark gunmetal bulkhead chassis */
+        linear-gradient(180deg, #3a4046 0%, #272c31 8%, #1c2024 48%, #15181c 100%);
+      border: 3px solid var(--comic-ink);
+      box-shadow:
+        0 26px 64px rgba(0, 0, 0, 0.92),
+        0 0 0 1px rgba(255, 255, 255, 0.06),
+        /* Outer gunmetal steel bezel thickness */
+        inset 0 0 0 8px #2e343a,
+        inset 0 2px 0 8px rgba(178, 190, 200, 0.22),
+        inset 0 -3px 0 8px rgba(8, 10, 12, 0.85),
+        /* Crisp inner comic ink seam separating bezel from recessed cavity */
+        inset 0 0 0 11px var(--comic-ink),
+        /* Inner cavity recessed shadow */
+        inset 0 10px 24px rgba(0, 0, 0, 0.78),
+        inset 0 -8px 18px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Decorative SVG Chrome Layer (2 Caged Amber Lamps, 4 Hazard Corner Brackets, 3 Ribbed Conduits) */
+    .bulkhead-chrome {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      overflow: visible;
+    }
+
+    /* Two Caged Amber Bulkhead Lamps on the Top Rim */
+    .bh-lamp {
+      position: absolute;
+      top: -15px;
+      width: 66px;
+      height: 28px;
+      pointer-events: none;
+      filter: drop-shadow(0 0 14px rgba(255, 166, 46, 0.78)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.85));
+    }
+    .bh-lamp-left { left: clamp(66px, 15%, 148px); }
+    .bh-lamp-right { right: clamp(66px, 15%, 148px); }
+    .bh-lamp svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Four Weathered Hazard-Stripe Corner Brackets with Slotted Screws */
+    .bh-corner {
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      pointer-events: none;
+      filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.78));
+    }
+    .bh-corner-tl { top: -6px; left: -6px; }
+    .bh-corner-tr { top: -6px; right: -6px; transform: scaleX(-1); }
+    .bh-corner-bl { bottom: -6px; left: -6px; transform: scaleY(-1); }
+    .bh-corner-br { bottom: -6px; right: -6px; transform: scale(-1, -1); }
+    .bh-corner svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Curved Ribbed Black Cables / Conduits Along Outer Edges */
+    .bh-cable {
+      position: absolute;
+      pointer-events: none;
+      filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.85));
+    }
+    .bh-cable-tr {
+      top: 52px;
+      right: -22px;
+      width: 30px;
+      height: 112px;
+    }
+    .bh-cable-bl {
+      bottom: 52px;
+      left: -22px;
+      width: 30px;
+      height: 112px;
+    }
+    .bh-cable-br {
+      bottom: -20px;
+      right: 78px;
+      width: 116px;
+      height: 28px;
+    }
+    .bh-cable svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Inner scrollable container for larger subpanels & modals so chrome never clips */
+    .bulkhead-scroll {
+      position: relative;
+      z-index: 2;
+      max-height: calc(90dvh - 54px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 2px 2px 4px;
+      scrollbar-width: thin;
+      scrollbar-color: #6b4528 #16191d;
+    }
+    .bulkhead-scroll::-webkit-scrollbar { width: 8px; }
+    .bulkhead-scroll::-webkit-scrollbar-track {
+      background: #14171b;
+      border-radius: 4px;
+      border: 1px solid #2a2f36;
+    }
+    .bulkhead-scroll::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, #9a4a1c, #5c2a10);
+      border-radius: 4px;
+      border: 1px solid #121315;
+    }
+
+    /* Main Menu Hub Sizing */
+    .industrial-hub {
+      width: min(670px, 92vw);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(11px, 1.4vh, 15px);
+    }
+
+    /* Subpanels & Modals inherit the exact same bulkhead frame */
+    .panel {
+      width: min(92vw, 1380px);
+    }
+    .industrial-panel {
+      width: min(92vw, 1440px);
+    }
+    .modal-panel {
+      width: min(740px, 92vw);
+    }
+    .victory-panel {
+      width: min(820px, 94vw);
+    }
+
+    /* =========================================================================
+       PRIMARY ACTION BUTTONS: Beveled Burnt-Orange Rusty Steel Plate + Hazard Caps
+       ========================================================================= */
+    .hub-btn-primary,
+    .btn-primary {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: clamp(56px, 6.4vh, 66px);
+      padding: 12px 62px;
+      border-radius: 7px;
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(18px, 1.4vw, 22px);
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: var(--comic-cream);
+      cursor: pointer;
+      overflow: hidden;
+      border: 2.5px solid var(--comic-ink);
+      background:
+        /* 4 inner plate corner rivets (inside hazard end caps) */
+        radial-gradient(circle at 60px 11px, #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        radial-gradient(circle at calc(100% - 60px) 11px, #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        radial-gradient(circle at 60px calc(100% - 11px), #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        radial-gradient(circle at calc(100% - 60px) calc(100% - 11px), #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        /* Hand-drawn chipped steel, rust drips & comic scratches */
+        var(--comic-orange-wear) center / 100% 100% no-repeat,
+        /* Core cel-shaded burnt-orange rusty steel plate */
+        linear-gradient(180deg, #de6422 0%, #c14815 36%, #9c320d 78%, #772207 100%);
+      box-shadow:
+        0 5px 14px rgba(0, 0, 0, 0.78),
+        0 0 22px rgba(255, 108, 34, 0.24),
+        inset 0 2px 0 rgba(255, 220, 174, 0.45),
+        inset 0 -3px 0 rgba(40, 11, 3, 0.82),
+        inset 0 0 0 2px rgba(255, 146, 74, 0.24);
+      text-shadow:
+        0 2px 0 #1d0b04,
+        0 4px 10px rgba(0, 0, 0, 0.85);
+      transition: transform 0.11s ease, filter 0.12s ease, box-shadow 0.14s ease;
+    }
+    .btn-primary {
+      background:
+        radial-gradient(circle at 48px 10px, #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        radial-gradient(circle at calc(100% - 48px) 10px, #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        radial-gradient(circle at 48px calc(100% - 10px), #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        radial-gradient(circle at calc(100% - 48px) calc(100% - 10px), #b4bec6 1.2px, #586068 2.6px, #121315 4px, transparent 5px),
+        var(--comic-orange-wear) center / 100% 100% no-repeat,
+        linear-gradient(180deg, #de6422 0%, #c14815 36%, #9c320d 78%, #772207 100%);
+    }
+    .hub-btn-primary {
+      width: 100%;
+      min-height: clamp(68px, 8vh, 84px);
+      padding: 12px 72px;
+      font-size: clamp(28px, 2.6vw, 38px);
+      letter-spacing: 0.13em;
+    }
+    .hub-btn-primary::before,
+    .hub-btn-primary::after,
+    .btn-primary::before,
+    .btn-primary::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 48px;
+      background:
+        linear-gradient(180deg, rgba(255, 240, 200, 0.14) 0%, transparent 25%, rgba(0, 0, 0, 0.34) 100%),
+        var(--comic-hazard);
+      pointer-events: none;
+    }
+    .btn-primary::before,
+    .btn-primary::after {
+      width: 38px;
+    }
+    .hub-btn-primary::before,
+    .btn-primary::before {
+      left: 0;
+      border-right: 2.5px solid var(--comic-ink);
+      box-shadow: inset -2px 0 0 rgba(210, 220, 228, 0.24), inset 0 0 10px rgba(0, 0, 0, 0.62);
+    }
+    .hub-btn-primary::after,
+    .btn-primary::after {
+      right: 0;
+      border-left: 2.5px solid var(--comic-ink);
+      box-shadow: inset 2px 0 0 rgba(210, 220, 228, 0.24), inset 0 0 10px rgba(0, 0, 0, 0.62);
+    }
+    .hub-btn-primary:hover:not(:disabled),
+    .hub-btn-primary:focus-visible:not(:disabled),
+    .btn-primary:hover:not(:disabled),
+    .btn-primary:focus-visible:not(:disabled) {
+      filter: brightness(1.13);
+      box-shadow:
+        0 7px 20px rgba(0, 0, 0, 0.82),
+        0 0 32px rgba(255, 118, 38, 0.54),
+        inset 0 2px 0 rgba(255, 236, 204, 0.62),
+        inset 0 -3px 0 rgba(40, 11, 3, 0.82);
+      transform: translateY(-1px);
+      outline: none;
+    }
+    .hub-btn-primary:active:not(:disabled),
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(1px);
+      filter: brightness(0.96);
+    }
+    .hub-btn-primary:disabled,
+    .btn-primary:disabled {
+      opacity: 0.72;
+      cursor: wait;
+    }
+    .hub-btn-primary:disabled {
+      font-size: clamp(18px, 1.8vw, 24px);
+    }
+
+    /* =========================================================================
+       SECONDARY GUNMETAL STEEL BARS / ROWS WITH RIVETS, RUST DRIPS & PILL LEDs
+       ========================================================================= */
+    .hub-btn,
+    .btn-secondary {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: clamp(50px, 5.6vh, 60px);
+      padding: 10px 18px 10px 14px;
+      border-radius: 7px;
+      font-family: 'ChakraPetch', sans-serif;
+      font-weight: 700;
+      font-size: clamp(15px, 1.18vw, 18px);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--comic-cream);
+      cursor: pointer;
+      border: 2.5px solid var(--comic-ink);
+      background:
+        /* 4 corner rivets with dark ink outlines */
+        radial-gradient(circle at 10px 10px, #9ea8b0 1.1px, #4c535b 2.5px, #121315 3.9px, transparent 4.8px),
+        radial-gradient(circle at calc(100% - 10px) 10px, #9ea8b0 1.1px, #4c535b 2.5px, #121315 3.9px, transparent 4.8px),
+        radial-gradient(circle at 10px calc(100% - 10px), #9ea8b0 1.1px, #4c535b 2.5px, #121315 3.9px, transparent 4.8px),
+        radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), #9ea8b0 1.1px, #4c535b 2.5px, #121315 3.9px, transparent 4.8px),
+        /* Vertical dripping rust streaks & comic ink scratches */
+        var(--comic-rust-drip) 0 0 / 320px 100% repeat-x,
+        /* Cel-shaded gunmetal steel plate */
+        linear-gradient(180deg, #545c64 0%, #3f464e 36%, #2f353c 80%, #23282e 100%);
+      box-shadow:
+        0 4px 12px rgba(0, 0, 0, 0.68),
+        inset 0 2px 0 rgba(215, 226, 236, 0.24),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.78),
+        inset 0 0 0 1px rgba(120, 132, 144, 0.22);
+      text-shadow: 0 2px 0 #121315, 0 3px 6px rgba(0, 0, 0, 0.82);
+      transition: transform 0.11s ease, filter 0.12s ease, box-shadow 0.14s ease;
+    }
+    .hub-btn {
+      width: 100%;
+      min-height: clamp(58px, 6.6vh, 68px);
+      font-size: clamp(19px, 1.6vw, 24px);
+      padding: 10px 16px 10px 15px;
+    }
+    .btn-secondary {
+      justify-content: center;
+      padding: 10px 20px 10px 16px;
+    }
+    .hub-btn:hover,
+    .hub-btn:focus-visible,
+    .btn-secondary:hover,
+    .btn-secondary:focus-visible {
+      filter: brightness(1.12);
+      box-shadow:
+        0 0 20px rgba(255, 144, 44, 0.28),
+        0 5px 15px rgba(0, 0, 0, 0.74),
+        inset 0 2px 0 rgba(255, 224, 184, 0.34),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.78),
+        inset 0 0 0 1.5px rgba(214, 134, 68, 0.55);
+      transform: translateY(-1px);
+      outline: none;
+    }
+    .hub-btn.hub-btn-green:hover,
+    .hub-btn.hub-btn-green:focus-visible,
+    .btn-secondary.btn-green:hover,
+    .btn-secondary.btn-green:focus-visible {
+      box-shadow:
+        0 0 20px rgba(104, 240, 74, 0.28),
+        0 5px 15px rgba(0, 0, 0, 0.74),
+        inset 0 2px 0 rgba(204, 255, 206, 0.32),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.78),
+        inset 0 0 0 1.5px rgba(112, 224, 110, 0.52);
+    }
+    .hub-btn:active,
+    .btn-secondary:active {
+      transform: translateY(1px);
+      filter: brightness(0.97);
+    }
+
+    .hub-btn-left {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-width: 0;
+    }
+
+    /* Vertical Glowing Pill LED Indicator (Amber = Navigation, Acid-Green = System/Options) */
+    .hub-led {
+      width: 12px;
+      height: clamp(28px, 3.5vh, 36px);
+      border-radius: 5px;
+      padding: 2px;
+      background: #121417;
+      border: 2px solid var(--comic-ink);
+      box-shadow:
+        0 0 0 1px rgba(132, 142, 152, 0.28),
+        inset 0 2px 4px rgba(0, 0, 0, 0.92);
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+      flex-shrink: 0;
+    }
+    .hub-led.led-sm {
+      width: 10px;
+      height: 24px;
+    }
+    .hub-led::after {
+      content: '';
+      flex: 1;
+      border-radius: 3px;
+    }
+    .hub-led-amber::after {
+      background: linear-gradient(180deg, #fff1ba 0%, #ffa52b 46%, #e06a0c 100%);
+      box-shadow:
+        0 0 12px rgba(255, 156, 36, 0.94),
+        0 0 4px rgba(255, 232, 166, 0.98);
+    }
+    .hub-led-green::after {
+      background: linear-gradient(180deg, #e2ffc8 0%, #6ef046 46%, #24ab18 100%);
+      box-shadow:
+        0 0 12px rgba(102, 240, 72, 0.94),
+        0 0 4px rgba(212, 255, 188, 0.98);
+    }
+    .hub-led-accent::after {
+      background: linear-gradient(180deg, #ffffff 0%, var(--led-color, #ff9c3a) 45%, color-mix(in srgb, var(--led-color, #ff9c3a) 72%, #000) 100%);
+      box-shadow: 0 0 11px color-mix(in srgb, var(--led-color, #ff9c3a) 88%, transparent);
+    }
+
+    .hub-btn-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      color: var(--comic-cream);
+      text-shadow: 0 2px 0 #121315, 0 3px 6px rgba(0, 0, 0, 0.88);
+    }
+
+    /* Recessed Dark Beveled CRT Readout Boxes with Faint Scanlines */
+    .hub-btn-pill,
+    .crt-readout {
+      position: relative;
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(11.5px, 0.98vw, 14px);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 7px 14px;
+      border-radius: 5px;
+      white-space: nowrap;
+      border: 2px solid var(--comic-ink);
+      box-shadow:
+        0 1px 0 rgba(210, 222, 232, 0.22),
+        inset 0 2px 8px rgba(0, 0, 0, 0.92),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .hub-pill-amber,
+    .crt-amber {
+      background:
+        var(--comic-scanlines),
+        linear-gradient(135deg, rgba(255, 190, 120, 0.06) 0%, transparent 45%),
+        linear-gradient(180deg, #1b0e06 0%, #2a160a 52%, #1d0f07 100%);
+      box-shadow:
+        0 0 0 1.5px #4f321e,
+        0 1px 0 rgba(210, 222, 232, 0.20),
+        inset 0 2px 8px rgba(0, 0, 0, 0.92);
+      color: #ffaa4c;
+      text-shadow: 0 0 9px rgba(255, 142, 42, 0.52), 0 1px 2px rgba(0, 0, 0, 0.95);
+    }
+    .hub-pill-green,
+    .crt-green {
+      background:
+        var(--comic-scanlines),
+        linear-gradient(135deg, rgba(160, 255, 175, 0.06) 0%, transparent 45%),
+        linear-gradient(180deg, #0b190f 0%, #112718 52%, #0c1d11 100%);
+      box-shadow:
+        0 0 0 1.5px #2d5a36,
+        0 1px 0 rgba(210, 222, 232, 0.20),
+        inset 0 2px 8px rgba(0, 0, 0, 0.92);
+      color: #82f284;
+      text-shadow: 0 0 9px rgba(98, 240, 82, 0.48), 0 1px 2px rgba(0, 0, 0, 0.95);
+    }
+
+    /* =========================================================================
+       SUBPANEL HEADERS, FOOTERS & TYPOGRAPHY
+       ========================================================================= */
+    .subpanel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding-bottom: clamp(12px, 1.5vh, 16px);
+      margin-bottom: clamp(14px, 1.8vh, 20px);
+      border-bottom: 2.5px solid var(--comic-ink);
+      box-shadow: 0 1px 0 rgba(190, 146, 108, 0.20);
+    }
+    .subpanel-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: clamp(14px, 1.9vh, 22px);
+      padding-top: clamp(12px, 1.6vh, 18px);
+      border-top: 2.5px solid var(--comic-ink);
+      box-shadow: inset 0 1px 0 rgba(190, 146, 108, 0.20);
+    }
+
+    .loadout-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(12px, 0.98vw, 14px);
+      font-weight: 700;
+      color: #d6a470;
+      padding: 8px 14px;
+      border-radius: 5px;
+      border: 2px solid var(--comic-ink);
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, #1b0e06 0%, #281509 55%, #1b0e06 100%);
+      box-shadow:
+        0 0 0 1.5px #4e311d,
+        inset 0 2px 7px rgba(0, 0, 0, 0.90);
+    }
+    .loadout-chip strong {
+      color: #ffb154;
+      letter-spacing: 0.05em;
+      text-shadow: 0 0 8px rgba(255, 146, 44, 0.45);
+    }
+
+    .title-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(11px, 0.85vw, 13px);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--comic-amber);
+      font-weight: 700;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+    }
+    .kicker-logo {
+      height: clamp(14px, 1.3vw, 19px);
+      width: auto;
+      display: inline-block;
+      vertical-align: middle;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85));
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .game-title {
+      margin: 3px 0 0;
+      font-size: clamp(24px, 2.5vw, 36px);
+      line-height: 1.06;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--comic-cream);
+      text-shadow: 0 2px 0 var(--comic-ink), 0 4px 10px rgba(0, 0, 0, 0.88);
+    }
+    .game-sub {
+      margin: 6px 0 14px;
+      font-size: clamp(14px, 1.1vw, 16px);
+      color: var(--comic-cream-dim);
+      line-height: 1.42;
+    }
+
+    /* =========================================================================
+       WORLD / STAGE SELECTOR CARDS (Riveted Gunmetal Steel Plates + CRT Badges)
+       ========================================================================= */
+    .world-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: clamp(12px, 1.3vw, 16px);
+    }
+    .world-card {
+      position: relative;
+      border-radius: 7px;
+      padding: clamp(15px, 1.7vh, 20px) clamp(15px, 1.5vw, 20px) clamp(14px, 1.6vh, 18px) clamp(26px, 2.2vw, 30px);
+      min-height: clamp(142px, 17vh, 184px);
+      text-align: left;
+      cursor: pointer;
+      color: var(--comic-cream);
+      font-family: 'ChakraPetch', sans-serif;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border: 2.5px solid var(--comic-ink);
+      background:
+        radial-gradient(circle at 10px 10px, #9ea8b0 1.1px, #4c535b 2.4px, #121315 3.7px, transparent 4.6px),
+        radial-gradient(circle at calc(100% - 10px) 10px, #9ea8b0 1.1px, #4c535b 2.4px, #121315 3.7px, transparent 4.6px),
+        radial-gradient(circle at 10px calc(100% - 10px), #9ea8b0 1.1px, #4c535b 2.4px, #121315 3.7px, transparent 4.6px),
+        radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), #9ea8b0 1.1px, #4c535b 2.4px, #121315 3.7px, transparent 4.6px),
+        var(--comic-rust-drip) 0 0 / 320px 110px repeat-x,
+        linear-gradient(180deg, #4b525a 0%, #373d44 42%, #292e34 84%, #20242a 100%);
+      box-shadow:
+        0 5px 14px rgba(0, 0, 0, 0.72),
+        inset 0 2px 0 rgba(215, 226, 236, 0.22),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.80);
+      transition: transform 0.12s ease, filter 0.14s ease, box-shadow 0.15s ease;
+    }
+    /* Vertical glowing pill LED on left edge of each world card */
+    .world-card::before {
+      content: '';
+      position: absolute;
+      left: 11px;
+      top: 22px;
+      bottom: 22px;
+      width: 7px;
+      border-radius: 3px;
+      border: 1.5px solid var(--comic-ink);
+      background: linear-gradient(180deg, #fff1ba 0%, var(--zone-accent, #ffa028) 45%, color-mix(in srgb, var(--zone-accent, #e06a0c) 65%, #000) 100%);
+      box-shadow: 0 0 9px color-mix(in srgb, var(--zone-accent, #ff9c3a) 72%, transparent);
+      opacity: 0.72;
+      transition: opacity 0.14s ease, box-shadow 0.14s ease;
+    }
+    .world-card:hover {
+      filter: brightness(1.10);
+      transform: translateY(-2px);
+      box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.78),
+        0 0 18px color-mix(in srgb, var(--zone-accent, #ff9c3a) 30%, transparent),
+        inset 0 2px 0 rgba(255, 226, 190, 0.30),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.80);
+    }
+    .world-card.selected {
+      background:
+        radial-gradient(circle at 10px 10px, #b2bcc4 1.1px, #586068 2.4px, #121315 3.7px, transparent 4.6px),
+        radial-gradient(circle at calc(100% - 10px) 10px, #b2bcc4 1.1px, #586068 2.4px, #121315 3.7px, transparent 4.6px),
+        radial-gradient(circle at 10px calc(100% - 10px), #b2bcc4 1.1px, #586068 2.4px, #121315 3.7px, transparent 4.6px),
+        radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), #b2bcc4 1.1px, #586068 2.4px, #121315 3.7px, transparent 4.6px),
+        var(--comic-rust-drip) 0 0 / 320px 110px repeat-x,
+        linear-gradient(180deg, #5c4b41 0%, #443937 40%, #2d2c31 85%, #222429 100%);
+      box-shadow:
+        0 0 24px color-mix(in srgb, var(--zone-accent, #ff9c3a) 44%, transparent),
+        0 6px 18px rgba(0, 0, 0, 0.82),
+        inset 0 0 0 2px var(--zone-accent, #ff9c3a),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.80);
+    }
+    .world-card.selected::before {
+      opacity: 1;
+      box-shadow: 0 0 14px var(--zone-accent, #ff9c3a);
+    }
+    .wc-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .wc-num {
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(12px, 0.95vw, 14px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--zone-accent, var(--comic-amber));
+      text-shadow: 0 1px 2px #121315;
+    }
+    .wc-tag {
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(10.5px, 0.82vw, 12px);
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 4px;
+      border: 1.5px solid var(--comic-ink);
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, #1a0e06 0%, #251409 100%);
+      box-shadow: 0 0 0 1px #4c311d, inset 0 2px 5px rgba(0, 0, 0, 0.9);
+      color: #ffaa4c;
+      text-shadow: 0 0 6px rgba(255, 146, 44, 0.35);
+    }
+    .wc-name {
+      font-size: clamp(19px, 1.55vw, 24px);
+      font-weight: 700;
+      color: var(--comic-cream);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      line-height: 1.15;
+      text-shadow: 0 2px 0 var(--comic-ink);
+    }
+    .wc-desc {
+      font-size: clamp(13px, 1vw, 15px);
+      color: var(--comic-cream-dim);
+      line-height: 1.4;
+    }
+    .wc-selected-tag {
+      display: none;
+      margin-top: auto;
+      align-self: flex-start;
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1.5px solid var(--comic-ink);
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, #0b190f 0%, #122818 100%);
+      box-shadow: 0 0 0 1px #2e5d38, inset 0 2px 5px rgba(0, 0, 0, 0.88);
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(10.5px, 0.82vw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--comic-green);
+      text-shadow: 0 0 8px rgba(102, 240, 72, 0.48);
+    }
+    .world-card.selected .wc-selected-tag {
+      display: inline-block;
+    }
+
+    /* =========================================================================
+       RUNNER / CHARACTER SELECTOR CARDS (Riveted Gunmetal Steel + CRT Badges)
+       ========================================================================= */
+    .runner-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: clamp(12px, 1.3vw, 18px);
+      align-items: stretch;
+    }
+    .runner-card {
+      position: relative;
+      border-radius: 7px;
+      padding: clamp(12px, 1.2vw, 16px);
+      text-align: left;
+      cursor: pointer;
+      color: var(--comic-cream);
+      font-family: 'ChakraPetch', sans-serif;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(9px, 1vh, 12px);
+      border: 2.5px solid var(--comic-ink);
+      background:
+        radial-gradient(circle at 9px 9px, #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) 9px, #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at 9px calc(100% - 9px), #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        var(--comic-rust-drip) 0 0 / 280px 105px repeat-x,
+        linear-gradient(180deg, #4b525a 0%, #373d44 40%, #272c32 84%, #1e2228 100%);
+      box-shadow:
+        0 5px 14px rgba(0, 0, 0, 0.74),
+        inset 0 2px 0 rgba(215, 226, 236, 0.22),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.80);
+      transition: transform 0.12s ease, filter 0.14s ease, box-shadow 0.15s ease;
+    }
+    .runner-card:hover {
+      filter: brightness(1.10);
+      transform: translateY(-2px);
+      box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.80),
+        0 0 18px color-mix(in srgb, var(--card-accent, #ff9c3a) 32%, transparent),
+        inset 0 2px 0 rgba(255, 226, 190, 0.30),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.80);
+    }
+    .runner-card.selected {
+      background:
+        radial-gradient(circle at 9px 9px, #b4bec6 1px, #586068 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) 9px, #b4bec6 1px, #586068 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at 9px calc(100% - 9px), #b4bec6 1px, #586068 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #b4bec6 1px, #586068 2.2px, #121315 3.5px, transparent 4.4px),
+        var(--comic-rust-drip) 0 0 / 280px 105px repeat-x,
+        linear-gradient(180deg, #5d4a3f 0%, #443835 38%, #2b2a30 85%, #202227 100%);
+      box-shadow:
+        0 0 26px color-mix(in srgb, var(--card-accent, #ff9c3a) 48%, transparent),
+        0 7px 20px rgba(0, 0, 0, 0.84),
+        inset 0 0 0 2.5px var(--card-accent, #ff9c3a),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.82);
+      transform: translateY(-2px);
+    }
+    .rc-portrait-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: clamp(150px, 27vh, 250px);
+      border-radius: 5px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #2a2422 0%, #101216 100%);
+      border: 2.5px solid var(--comic-ink);
+      box-shadow:
+        0 1px 0 rgba(215, 226, 236, 0.20),
+        inset 0 0 18px rgba(0, 0, 0, 0.72);
+      flex-shrink: 0;
+    }
+    .runner-card.selected .rc-portrait-wrap {
+      box-shadow:
+        0 0 0 1.5px var(--card-accent, #ff9c3a),
+        0 0 14px color-mix(in srgb, var(--card-accent, #ff9c3a) 42%, transparent),
+        inset 0 0 18px rgba(0, 0, 0, 0.55);
+    }
+    .rc-portrait {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      display: block;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+    .runner-card:hover .rc-portrait,
+    .runner-card.selected .rc-portrait {
+      transform: scale(1.04);
+      filter: contrast(1.06) saturate(1.08);
+    }
+    .rc-badge {
+      position: absolute;
+      left: 7px;
+      bottom: 7px;
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(10px, 0.82vw, 12px);
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1.5px solid var(--comic-ink);
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, rgba(22, 12, 6, 0.94) 0%, rgba(36, 19, 9, 0.94) 100%);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-accent, #ff9c3a) 55%, #121315), inset 0 2px 5px rgba(0, 0, 0, 0.9);
+      color: var(--card-accent, #ffaa4c);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-shadow: 0 0 7px color-mix(in srgb, var(--card-accent, #ff9c3a) 45%, transparent);
+    }
+    .rc-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .rc-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .rc-head::before {
+      content: '';
+      width: 8px;
+      height: 20px;
+      border-radius: 3px;
+      border: 1.5px solid var(--comic-ink);
+      background: linear-gradient(180deg, #fff5d0 0%, var(--card-accent, #ffa028) 50%, color-mix(in srgb, var(--card-accent, #e06a0c) 65%, #000) 100%);
+      box-shadow: 0 0 9px color-mix(in srgb, var(--card-accent, #ff9c3a) 80%, transparent);
+      flex-shrink: 0;
+    }
+    .rc-name {
+      font-size: clamp(17px, 1.45vw, 22px);
+      font-weight: 700;
+      color: var(--comic-cream);
+      letter-spacing: 0.05em;
+      text-shadow: 0 2px 0 var(--comic-ink);
+    }
+    .runner-card.selected .rc-name {
+      color: var(--card-accent, var(--comic-amber-bright));
+    }
+    .rc-role {
+      font-size: clamp(12.5px, 1vw, 15px);
+      color: #f3e6ce;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .rc-desc {
+      font-size: clamp(12.5px, 0.95vw, 14.5px);
+      color: var(--comic-cream-dim);
+      margin-top: 3px;
+      line-height: 1.4;
+    }
+
+    /* =========================================================================
+       OPTIONS & PAUSE SETTINGS ROWS (Horizontal Gunmetal Steel Bars + Green LEDs + CRT)
+       ========================================================================= */
+    .settings-box {
+      margin: 14px 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(9px, 1.2vh, 12px);
+    }
+    .setting-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      min-height: 54px;
+      padding: 9px 16px 9px 14px;
+      border-radius: 7px;
+      border: 2.5px solid var(--comic-ink);
+      background:
+        radial-gradient(circle at 9px 9px, #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) 9px, #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at 9px calc(100% - 9px), #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        var(--comic-rust-drip) 0 0 / 320px 100% repeat-x,
+        linear-gradient(180deg, #505860 0%, #3b4249 40%, #2c3239 84%, #21262c 100%);
+      box-shadow:
+        0 4px 10px rgba(0, 0, 0, 0.65),
+        inset 0 2px 0 rgba(215, 226, 236, 0.22),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.78);
+    }
+    .setting-label-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .setting-label {
+      font-size: clamp(14.5px, 1.15vw, 17px);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--comic-cream);
+      text-shadow: 0 2px 0 var(--comic-ink);
+    }
+    .setting-control {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    /* Custom Industrial Range Slider */
+    .setting-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: clamp(150px, 17vw, 230px);
+      height: 12px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #0d1610 0%, #17271c 100%);
+      border: 2px solid var(--comic-ink);
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.92), 0 1px 0 rgba(215, 226, 236, 0.18);
+      cursor: pointer;
+    }
+    .setting-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 24px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #df6422 0%, #a53710 75%, #752208 100%);
+      border: 2px solid var(--comic-ink);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 220, 176, 0.55);
+      cursor: pointer;
+    }
+    .setting-range::-moz-range-thumb {
+      width: 20px;
+      height: 22px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #df6422 0%, #a53710 75%, #752208 100%);
+      border: 2px solid var(--comic-ink);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 220, 176, 0.55);
+      cursor: pointer;
+    }
+    /* Recessed Acid-Green CRT Value Readout */
+    .setting-val {
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(12.5px, 1vw, 14.5px);
+      font-weight: 700;
+      min-width: 72px;
+      text-align: center;
+      padding: 5px 10px;
+      border-radius: 4px;
+      border: 2px solid var(--comic-ink);
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, #0b190f 0%, #122819 55%, #0c1d11 100%);
+      box-shadow:
+        0 0 0 1.5px #2d5a36,
+        inset 0 2px 7px rgba(0, 0, 0, 0.92);
+      color: var(--comic-green);
+      text-shadow: 0 0 8px rgba(98, 240, 82, 0.48), 0 1px 2px rgba(0, 0, 0, 0.95);
+    }
+    /* Recessed CRT Toggle Switch */
+    .toggle-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      min-height: 40px;
+      padding: 5px 12px;
+      border-radius: 5px;
+      border: 2px solid var(--comic-ink);
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, #0b190f 0%, #122819 55%, #0c1d11 100%);
+      box-shadow:
+        0 0 0 1.5px #2d5a36,
+        inset 0 2px 7px rgba(0, 0, 0, 0.92);
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(12px, 0.96vw, 14px);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--comic-green);
+      text-shadow: 0 0 8px rgba(98, 240, 82, 0.44);
+      transition: filter 0.12s ease;
+    }
+    .toggle-wrap:hover {
+      filter: brightness(1.12);
+    }
+    .toggle-wrap input {
+      -webkit-appearance: none;
+      appearance: none;
+      position: relative;
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      border: 2px solid var(--comic-ink);
+      background: linear-gradient(180deg, #271a11 0%, #160e08 100%);
+      box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(130, 88, 52, 0.35);
+      cursor: pointer;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .toggle-wrap input:checked {
+      background: linear-gradient(180deg, #d8ffc0 0%, #6ef046 50%, #28a818 100%);
+      box-shadow: 0 0 10px rgba(102, 240, 72, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+    .toggle-wrap input:checked::after {
+      content: '';
+      position: absolute;
+      left: 4px;
+      top: 1px;
+      width: 5px;
+      height: 9px;
+      border: solid #121315;
+      border-width: 0 2.5px 2.5px 0;
+      transform: rotate(42deg);
+    }
+    .toggle-wrap:has(input:not(:checked)) {
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, #1b0e06 0%, #27150a 55%, #1c0f07 100%);
+      box-shadow:
+        0 0 0 1.5px #4e311d,
+        inset 0 2px 7px rgba(0, 0, 0, 0.92);
+      color: #d99b62;
+      text-shadow: 0 0 6px rgba(255, 142, 42, 0.30);
+    }
+
+    .cta-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .cta-row-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cta-row-split {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    /* =========================================================================
+       VICTORY TELEMETRY STAT CARDS (Riveted Gunmetal Steel + Amber CRT Readouts)
+       ========================================================================= */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 16px 0 22px;
+    }
+    .stat-box {
+      position: relative;
+      border-radius: 7px;
+      padding: 14px 14px 16px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      border: 2.5px solid var(--comic-ink);
+      background:
+        radial-gradient(circle at 9px 9px, #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) 9px, #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at 9px calc(100% - 9px), #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #9ea8b0 1px, #4c535b 2.2px, #121315 3.5px, transparent 4.4px),
+        var(--comic-rust-drip) 0 0 / 260px 95px repeat-x,
+        linear-gradient(180deg, #4e565e 0%, #394047 42%, #292e35 84%, #20242a 100%);
+      box-shadow:
+        0 4px 12px rgba(0, 0, 0, 0.72),
+        inset 0 2px 0 rgba(215, 226, 236, 0.22),
+        inset 0 -3px 0 rgba(10, 12, 15, 0.80);
+    }
+    .stat-k {
+      font-size: clamp(12px, 0.95vw, 14px);
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--comic-cream);
+      letter-spacing: 0.10em;
+      text-shadow: 0 2px 0 var(--comic-ink);
+    }
+    .stat-v {
+      width: 100%;
+      font-family: 'SpaceMono', monospace;
+      font-size: clamp(19px, 1.8vw, 26px);
+      font-weight: 700;
+      padding: 8px 10px;
+      border-radius: 5px;
+      border: 2px solid var(--comic-ink);
+      background:
+        var(--comic-scanlines),
+        linear-gradient(180deg, #1b0e06 0%, #2a160a 55%, #1d0f07 100%);
+      box-shadow:
+        0 0 0 1.5px #54341e,
+        inset 0 2px 8px rgba(0, 0, 0, 0.92);
+      color: #ffaa4c;
+      text-shadow: 0 0 10px rgba(255, 142, 42, 0.52), 0 1px 2px rgba(0, 0, 0, 0.95);
+    }
+
+    /* =========================================================================
+       RESPONSIVE BREAKPOINTS (Editor Pane ~820px, Landscape 844x390, Portrait 390x844)
+       ========================================================================= */
+    @media (max-height: 540px), (max-width: 860px) {
+      .overlay { padding: 12px; }
+      .comic-bulkhead {
+        padding: 18px 18px 16px;
+        box-shadow:
+          0 20px 48px rgba(0, 0, 0, 0.90),
+          inset 0 0 0 6px #2e343a,
+          inset 0 2px 0 6px rgba(178, 190, 200, 0.22),
+          inset 0 -2px 0 6px rgba(8, 10, 12, 0.85),
+          inset 0 0 0 8.5px var(--comic-ink),
+          inset 0 8px 18px rgba(0, 0, 0, 0.78);
+      }
+      .panel, .industrial-panel, .modal-panel, .victory-panel {
+        width: min(94vw, 940px);
+      }
+      .bulkhead-scroll {
+        max-height: calc(88dvh - 38px);
+      }
+      .bh-lamp { width: 48px; height: 21px; top: -11px; }
+      .bh-lamp-left { left: clamp(44px, 14%, 110px); }
+      .bh-lamp-right { right: clamp(44px, 14%, 110px); }
+      .bh-corner { width: 40px; height: 40px; }
+      .bh-cable-tr { top: 38px; right: -16px; width: 22px; height: 84px; }
+      .bh-cable-bl { bottom: 38px; left: -16px; width: 22px; height: 84px; }
+      .bh-cable-br { bottom: -15px; right: 54px; width: 88px; height: 22px; }
+      .title-frame-hud { inset: 6px; }
+      .title-logo-img { width: clamp(230px, 44vw, 440px); max-height: 21vh; }
+      .industrial-hub { width: min(510px, 90vw); gap: 8px; }
+      .hub-btn-primary { min-height: 52px; font-size: 21px; padding: 8px 46px; }
+      .hub-btn-primary::before, .hub-btn-primary::after { width: 34px; }
+      .btn-primary { min-height: 46px; font-size: 14px; padding: 8px 42px; }
+      .btn-primary::before, .btn-primary::after { width: 28px; }
+      .hub-btn { min-height: 46px; font-size: 15px; padding: 7px 12px 7px 11px; }
+      .btn-secondary { min-height: 44px; font-size: 13px; padding: 8px 14px; }
+      .hub-btn-left { gap: 9px; }
+      .hub-led { width: 9px; height: 24px; }
+      .hub-btn-pill { font-size: 11px; padding: 5px 9px; }
+      .subpanel-header { padding-bottom: 8px; margin-bottom: 10px; }
+      .subpanel-footer { margin-top: 10px; padding-top: 9px; }
+      .game-title { font-size: 21px; }
+      .loadout-chip { font-size: 11.5px; padding: 6px 10px; }
+      .runner-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .runner-card { padding: 8px; gap: 6px; }
+      .rc-portrait-wrap { aspect-ratio: 4 / 3; }
+      .rc-badge { font-size: 9px; padding: 2px 5px; left: 4px; bottom: 4px; }
+      .rc-head::before { width: 6px; height: 15px; }
+      .rc-name { font-size: 13.5px; }
+      .rc-role { font-size: 11px; }
+      .rc-desc { font-size: 10.5px; margin-top: 1px; line-height: 1.24; }
+      .world-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+      .world-card { padding: 9px 11px 9px 22px; gap: 5px; min-height: auto; }
+      .world-card::before { left: 8px; top: 14px; bottom: 14px; width: 6px; }
+      .wc-name { font-size: 15px; }
+      .wc-desc { font-size: 11.5px; line-height: 1.24; }
+      .settings-box { margin: 10px 0 12px; gap: 7px; }
+      .setting-row { min-height: 44px; padding: 6px 12px 6px 10px; gap: 8px; }
+      .setting-label { font-size: 12.5px; }
+      .setting-range { width: 136px; }
+      .setting-val { font-size: 11.5px; min-width: 58px; padding: 4px 7px; }
+      .toggle-wrap { min-height: 36px; padding: 4px 9px; font-size: 11.5px; }
+      .stats-grid { gap: 10px; margin: 10px 0 14px; }
+      .stat-box { padding: 10px; gap: 5px; }
+      .stat-v { font-size: 18px; padding: 6px 8px; }
+      .hud-bottom { bottom: max(10px, env(safe-area-inset-bottom)); }
+      .hud-left-cluster { width: 224px; gap: 4px; }
+      .hud-right-cluster { width: 266px; gap: 4px; }
+      .ability-plate { padding: 5px 9px 6px; }
+      .ability-name, .ability-status { font-size: 10px; }
+      .health-plate { padding: 7px 10px 8px; }
+      .health-num { font-size: 26px; }
+      .health-max { font-size: 11px; }
+      .bar-track { height: 9px; margin-top: 5px; }
+      .active-weapon-plate { padding: 6px 10px 7px; }
+      .aw-name { font-size: 14px; }
+      .aw-ammo-val { font-size: 18px; }
+      .aw-charge-track { height: 5px; margin-top: 5px; }
+      .wep-slot { padding: 4px 6px; min-height: 38px; }
+      .wep-name { font-size: 11px; }
+      #hint-bar { bottom: 132px; max-width: min(460px, 84vw); font-size: 11px; }
+      #ability-toast { bottom: 164px; font-size: 12px; padding: 5px 12px; }
+    }
+
+    /* Responsive narrow portrait screens (390x844) */
+    @media (max-width: 680px) {
+      #title-overlay[data-view="home"] { padding: 14px 12px 16px; }
+      .title-logo-img { width: clamp(230px, 80vw, 400px); max-height: 19vh; }
+      .industrial-hub { width: min(92vw, 430px); padding: 18px 14px 16px; }
+      .panel, .industrial-panel, .modal-panel, .victory-panel { width: 92vw; padding: 18px 14px 16px; }
+      .bh-cable-tr { right: -12px; width: 18px; height: 70px; }
+      .bh-cable-bl { left: -12px; width: 18px; height: 70px; }
+      .bh-cable-br { bottom: -13px; right: 42px; width: 76px; height: 18px; }
+      .hub-btn-primary { padding: 8px 38px; font-size: 20px; }
+      .hub-btn-primary::before, .hub-btn-primary::after { width: 28px; }
+      .hub-btn { padding: 8px 10px; font-size: 13.5px; gap: 6px; }
+      .hub-btn-pill { font-size: 9.5px; letter-spacing: 0.01em; padding: 4px 7px; white-space: normal; text-align: right; line-height: 1.2; }
+      .runner-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .world-grid { grid-template-columns: 1fr; }
+      .stats-grid { grid-template-columns: 1fr; gap: 8px; }
+      .cta-row-split { grid-template-columns: 1fr; }
+      .game-title { font-size: 20px; }
+    }
+
+    @media (max-height: 440px) {
+      #title-overlay[data-view="home"] {
+        align-items: center;
+        justify-content: center;
+        padding: 10px 12px 10px;
+      }
+      #title-overlay[data-view="home"] #menu-view-home {
+        gap: 6px;
+      }
+      .title-logo-img {
+        width: clamp(200px, 36vw, 300px);
+        max-height: 19vh;
+      }
+      .industrial-hub {
+        width: min(440px, 88vw);
+        padding: 14px 15px 12px;
+        gap: 6px;
+      }
+      .bh-lamp { width: 38px; height: 17px; top: -9px; }
+      .bh-corner { width: 32px; height: 32px; }
+      .hub-btn-primary { min-height: 44px; font-size: 18px; padding: 6px 38px; }
+      .hub-btn-primary::before, .hub-btn-primary::after { width: 28px; }
+      .hub-btn { min-height: 44px; font-size: 13.5px; padding: 6px 11px 6px 10px; }
+      .hub-led { width: 8px; height: 22px; }
+      .hub-btn-pill { font-size: 10.5px; padding: 4px 8px; }
+      .title-kicker { display: none; }
+      .rc-portrait-wrap { aspect-ratio: 16 / 10; }
+      .loadout-chip { display: none; }
+    }
+
+    /* Mobile coarse pointer: keep clear of host menu & bottom touch gamepad */
+    @media (pointer: coarse) {
+      .hud-top { padding-left: 48px; }
+      .hud-bottom { bottom: auto; top: 92px; align-items: flex-start; }
+      .hud-left-cluster { width: 248px; }
+      .hud-right-cluster { width: 242px; }
+      .ability-name, .ability-status { font-size: 9.5px; letter-spacing: 0.04em; }
+      .runner-tag { font-size: 11px; letter-spacing: 0.06em; }
+      .weapon-bar { display: none; }
+      #zone-banner { top: 74px; font-size: 12px; padding: 5px 12px; max-width: 44vw; }
+      #ability-toast { bottom: 48px; font-size: 11px; padding: 4px 12px; }
+      #hint-bar { bottom: 10px; max-width: min(360px, 52vw); font-size: 11px; }
+    }
+
+    /* Optional 90s Industrial Arcade CRT Filter & Scanlines (photosensitive-safe, non-flickering) */
+    #crt-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+      overflow: hidden;
+      background: linear-gradient(
+        165deg,
+        rgba(215, 240, 255, 0.035) 0%,
+        rgba(215, 240, 255, 0.012) 18%,
+        transparent 34%
+      );
+    }
+    body.crt-enabled #crt-overlay {
+      opacity: 1;
+    }
+    #crt-overlay::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(
+          180deg,
+          rgba(0, 0, 0, 0) 0px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0.21) 2px,
+          rgba(0, 0, 0, 0.21) 3px
+        ),
+        repeating-linear-gradient(
+          90deg,
+          rgba(255, 68, 56, 0.028) 0px,
+          rgba(68, 255, 148, 0.022) 1px,
+          rgba(56, 178, 255, 0.028) 2px,
+          transparent 3px
+        );
+    }
+    #crt-overlay::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse 86% 84% at 50% 50%,
+        transparent 60%,
+        rgba(4, 7, 13, 0.24) 84%,
+        rgba(2, 4, 9, 0.62) 100%
+      );
+      box-shadow:
+        inset 0 0 46px rgba(0, 0, 0, 0.60),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+        inset 3px 0 14px rgba(255, 68, 34, 0.09),
+        inset -3px 0 14px rgba(34, 211, 238, 0.09);
+    }
+    body.crt-enabled .game-title,
+    body.crt-enabled .timer-val {
+      text-shadow:
+        1px 0 0 rgba(255, 72, 48, 0.30),
+        -1px 0 0 rgba(34, 211, 238, 0.30),
+        0 0 18px var(--accent-glow);
+    }
+    body.crt-enabled .health-num {
+      text-shadow:
+        1px 0 0 rgba(255, 72, 48, 0.28),
+        -1px 0 0 rgba(34, 211, 238, 0.28),
+        0 0 10px var(--hp-glow),
+        0 2px 4px rgba(0, 0, 0, 0.9);
+    }
+  </style>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="screen-flash"></div>
+  <div id="sniper-scope" aria-hidden="true">
+    <div class="scope-ring">
+      <div class="scope-h"></div>
+      <div class="scope-v"></div>
+      <div class="scope-ticks"></div>
+      <div class="scope-dot"></div>
+      <div class="scope-zoom-meter" id="scope-zoom-meter">
+        <span class="scope-zoom-step active" data-zoom-step="0">2.0x</span>
+        <span class="scope-zoom-step" data-zoom-step="1">3.5x</span>
+        <span class="scope-zoom-step" data-zoom-step="2">5.0x</span>
+      </div>
+      <div class="scope-tag" id="scope-tag">ÓPTICA TÁCTICA 2.0x (1/3) • RUEDA: ZOOM</div>
+    </div>
+  </div>
+
+  <!-- ACTIVE HUD -->
+  <div id="hud">
+    <div id="attack-direction" aria-hidden="true"></div>
+    <div class="hud-top">
+      <div class="hud-plate">
+        <div class="zone-label" id="hud-zone-kicker">ZONA 1 DE 5</div>
+        <div class="zone-name" id="hud-zone-name">Fundición Industrial</div>
+        <div class="cp-meta" id="hud-cp-text">Tramo 01 / 15</div>
+        <div class="route-strip"><i id="route-fill"></i></div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="hud-plate timer-plate">
+          <div class="timer-val" id="hud-timer">00:00.0</div>
+          <div class="speed-val" id="hud-speed">0 m/s</div>
+        </div>
+        <button class="icon-btn" id="btn-mute" title="Silenciar audio">🔊</button>
+        <button class="icon-btn" id="btn-hud-settings" title="Opciones de partida">⚙</button>
+        <button class="icon-btn" id="btn-pause" title="Pausa">❚❚</button>
+      </div>
+    </div>
+
+    <div id="race-start"></div>
+    <div id="race-delta"></div>
+    <div id="zone-banner">ZONA 1: FUNDICIÓN INDUSTRIAL</div>
+
+    <div id="crosshair-wrap">
+      <div class="ch-line ch-t"></div>
+      <div class="ch-line ch-b"></div>
+      <div class="ch-line ch-l"></div>
+      <div class="ch-line ch-r"></div>
+      <div class="ch-dot"></div>
+      <div id="hitmarker"></div>
+    </div>
+
+    <div id="pointer-hint">Haz clic para apuntar con el ratón</div>
+    <div id="ability-toast" aria-live="polite">
+      <span class="ability-toast-icon" id="ability-toast-icon">✦</span>
+      <span id="ability-toast-text">HABILIDAD ACTIVA</span>
+    </div>
+    <div id="hint-bar">Usa WASD + Espacio para saltar. Shift / C para impulso rápido (Salto-Deslizamiento exclusivo de Ospen).</div>
+
+    <div class="hud-bottom">
+      <!-- BOTTOM-LEFT: RUNNER ABILITY + HIGH-CONTRAST HEALTH -->
+      <div class="hud-left-cluster">
+        <div class="ability-plate" id="hud-ability-plate">
+          <div class="ability-top">
+            <div class="ability-title-wrap">
+              <span class="ability-icon" id="hud-ability-icon"></span>
+              <span class="ability-name" id="hud-ability-name">ARSENAL PESADO</span>
+            </div>
+            <span class="ability-status" id="hud-ability-status">ACTIVO</span>
+          </div>
+          <div class="ability-track">
+            <div class="ability-fill" id="hud-ability-bar"></div>
+          </div>
+          <div id="hud-zoom-pill">Z · APUNTAR　 RUEDA · AUMENTO</div>
+        </div>
+
+        <div class="hud-plate health-plate hp-high" id="hud-health-plate">
+          <div class="runner-head-row">
+            <div class="runner-id-wrap">
+              <span class="runner-emblem" id="hud-runner-emblem">W</span>
+              <span class="runner-tag" id="hud-runner-name">WUSCHELKOPF</span>
+            </div>
+            <span class="runner-badge-pill" id="hud-runner-badge">200 HP • 3 ARMAS</span>
+          </div>
+          <div class="health-row">
+            <div class="health-num-group">
+              <div class="health-num" id="hud-hp">200</div>
+              <div class="health-max" id="hud-hp-max">/ 200</div>
+            </div>
+            <div class="health-label" id="hud-hp-label">SALUD</div>
+          </div>
+          <div class="bar-track"><div class="bar-fill" id="hud-hp-bar"></div></div>
+        </div>
+      </div>
+
+      <!-- BOTTOM-RIGHT: ACTIVE WEAPON & AMMO/ENERGY + QUICK-SWITCH SLOTS -->
+      <div class="hud-right-cluster" id="hud-right-cluster">
+        <div class="active-weapon-plate" id="hud-active-weapon">
+          <div class="aw-row">
+            <div class="aw-left">
+              <div class="aw-icon" id="hud-wep-icon"></div>
+              <div class="aw-meta">
+                <div class="aw-type" id="hud-wep-type">COHETES</div>
+                <div class="aw-name" id="hud-wep-name">Lanzacohetes</div>
+              </div>
+            </div>
+            <div class="aw-right">
+              <div class="aw-ammo-val" id="hud-ammo-val">4 / 16</div>
+              <div class="aw-ammo-state" id="hud-ammo-state">LISTO</div>
+            </div>
+          </div>
+          <div class="aw-charge-track">
+            <div class="aw-charge-fill" id="hud-wep-charge-bar"></div>
+          </div>
+        </div>
+
+        <div class="weapon-bar" id="weapon-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INDUSTRIAL TITLE MENU: HUB + WORLD SELECT + 2D RUNNER SELECT -->
+  <div id="title-overlay" class="overlay visible" data-view="home">
+    <div class="title-backdrop" aria-hidden="true">
+      <img class="title-backdrop-img" src="assets/optimized/ui/home_bg.webp" alt="" decoding="async" fetchpriority="high">
+    </div>
+    <div class="title-frame-hud" aria-hidden="true"></div>
+
+    <!-- VIEW 1: INDUSTRIAL MAIN HUB -->
+    <div id="menu-view-home" class="menu-view">
+      <div class="title-logo-wrap">
+        <img class="title-logo-img" src="assets/optimized/ui/rustfall_logo.webp" alt="RustFall">
+      </div>
+      <div class="industrial-hub comic-bulkhead">
+        <button class="hub-btn-primary" id="btn-start" data-gate="loading" disabled><span id="load-status" aria-live="polite">CARGANDO…</span></button>
+        <button class="hub-btn" id="btn-open-worlds">
+          <span class="hub-btn-left">
+            <span class="hub-led hub-led-amber" aria-hidden="true"></span>
+            <span class="hub-btn-label">RUTA Y MODO</span>
+          </span>
+          <span class="hub-btn-pill hub-pill-amber" id="home-zone-pill">CAMPAÑA · FUNDICIÓN</span>
+        </button>
+        <button class="hub-btn" id="btn-open-runners">
+          <span class="hub-btn-left">
+            <span class="hub-led hub-led-amber" aria-hidden="true"></span>
+            <span class="hub-btn-label">CORREDOR</span>
+          </span>
+          <span class="hub-btn-pill hub-pill-amber" id="home-runner-pill">WUSCHELKOPF</span>
+        </button>
+        <button class="hub-btn hub-btn-green" id="btn-open-settings">
+          <span class="hub-btn-left">
+            <span class="hub-led hub-led-green" aria-hidden="true"></span>
+            <span class="hub-btn-label">OPCIONES</span>
+          </span>
+          <span class="hub-btn-pill hub-pill-green">SONIDO / IMAGEN / CONTROL</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- VIEW 2: WORLD / STAGE SELECTION (5 ZONES) -->
+    <div id="menu-view-worlds" class="menu-view">
+      <div class="panel industrial-panel comic-bulkhead">
+        <div class="bulkhead-scroll">
+          <div class="subpanel-header">
+            <div>
+              <div class="title-kicker"><img class="kicker-logo" src="assets/optimized/ui/rustfall_logo.webp" alt="RustFall"><span>• 5 ZONAS • 15 TRAMOS</span></div>
+              <h2 class="game-title">RUTA Y MODO</h2>
+            </div>
+            <button class="btn-secondary" id="btn-worlds-back">
+              <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
+              <span>← VOLVER</span>
+            </button>
+          </div>
+
+          <div class="modes-block">
+            <div class="mode-picker" role="group" aria-label="Modalidad">
+              <button type="button" data-mode="campaign" aria-pressed="true">CAMPAÑA</button>
+              <button type="button" data-mode="trial" aria-pressed="false">CONTRARRELOJ</button>
+              <button type="button" data-mode="practice" aria-pressed="false">PRÁCTICA</button>
+            </div>
+            <p id="mode-hint" aria-live="polite"></p>
+          </div>
+          <div class="world-grid" id="world-grid">
+            <button class="world-card" data-zone="foundry" style="--zone-accent:#ff8b39">
+              <div class="wc-shot"><img src="assets/optimized/ui/zone_foundry.webp" alt=""><span class="wc-num">01</span></div>
+              <div class="wc-copy">
+                <div class="wc-mission">Inicio · 110 m</div>
+                <div class="wc-name">Fundición Industrial</div>
+                <div class="wc-desc">Cruza la colada, rompe el blindaje y activa el primer puente.</div>
+                <div class="wc-record"></div>
+              </div>
+            </button>
+            <button class="world-card" data-zone="spire" style="--zone-accent:#40dbff">
+              <div class="wc-shot"><img src="assets/optimized/ui/zone_spire.webp" alt=""><span class="wc-num">02</span></div>
+              <div class="wc-copy">
+                <div class="wc-mission">Técnica · 108 m</div>
+                <div class="wc-name">Aguja Cibernética</div>
+                <div class="wc-desc">Deslízate bajo los haces y rodea la prensa en pleno ascenso.</div>
+                <div class="wc-record"></div>
+              </div>
+            </button>
+            <button class="world-card" data-zone="void" style="--zone-accent:#ffce62">
+              <div class="wc-shot"><img src="assets/optimized/ui/zone_void.webp" alt=""><span class="wc-num">03</span></div>
+              <div class="wc-copy">
+                <div class="wc-mission">Precisión · 129 m</div>
+                <div class="wc-name">Arena del Vacío</div>
+                <div class="wc-desc">Encadena monolitos móviles o toma la cornisa de servicio.</div>
+                <div class="wc-record"></div>
+              </div>
+            </button>
+            <button class="world-card" data-zone="reactor" style="--zone-accent:#47ffc0">
+              <div class="wc-shot"><img src="assets/optimized/ui/zone_reactor.webp" alt=""><span class="wc-num">04</span></div>
+              <div class="wc-copy">
+                <div class="wc-mission">Ritmo · 139 m</div>
+                <div class="wc-name">Reactor de Plasma</div>
+                <div class="wc-desc">Calcula los pulsos y salta entre los montacargas.</div>
+                <div class="wc-record"></div>
+              </div>
+            </button>
+            <button class="world-card" data-zone="citadel" style="--zone-accent:#ff647d">
+              <div class="wc-shot"><img src="assets/optimized/ui/zone_citadel.webp" alt=""><span class="wc-num">05</span></div>
+              <div class="wc-copy">
+                <div class="wc-mission">Asalto · 165 m</div>
+                <div class="wc-name">Ciudadela Hiperveloz</div>
+                <div class="wc-desc">Atraviesa la defensa y salta a la cámara del núcleo.</div>
+                <div class="wc-record"></div>
+              </div>
+            </button>
+          </div>
+
+          <div class="subpanel-footer">
+            <div class="loadout-chip">CORREDOR · <strong id="worlds-runner-label">WUSCHELKOPF</strong></div>
+            <div class="cta-row">
+              <button class="btn-secondary" id="btn-worlds-to-runners">
+                <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
+                <span>CAMBIAR CORREDOR</span>
+              </button>
+              <button class="btn-primary" id="btn-worlds-play" disabled>INICIAR CAMPAÑA</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: RUNNER / CHARACTER SELECTION (4 RUNNER PORTRAITS + DESCRIPTIONS) -->
+    <div id="menu-view-runners" class="menu-view">
+      <div class="panel industrial-panel comic-bulkhead">
+        <div class="bulkhead-scroll">
+          <div class="subpanel-header">
+            <div>
+              <div class="title-kicker"><img class="kicker-logo" src="assets/optimized/ui/rustfall_logo.webp" alt="RustFall"><span>• PELOTÓN DE ARENA • 4 CORREDORES</span></div>
+              <h2 class="game-title">ELIGE CORREDOR</h2>
+            </div>
+            <button class="btn-secondary" id="btn-runners-back">
+              <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
+              <span>← VOLVER</span>
+            </button>
+          </div>
+
+          <div class="runner-grid" id="runner-grid">
+            <button class="runner-card" data-runner="wuschelkopf" style="--card-accent:#fb923c">
+              <div class="rc-portrait-wrap">
+                <img class="rc-portrait" src="assets/optimized/ui/runner_wuschelkopf.webp" alt="" decoding="async">
+                <div class="rc-badge">Blindaje pesado</div>
+              </div>
+              <div class="rc-info">
+                <div class="rc-head"><div class="rc-name">WUSCHELKOPF</div></div>
+                <div class="rc-specs"><span>Salud <b>200</b></span><span>Velocidad <b>10,6 m/s</b></span></div>
+                <div class="rc-desc">Resiste el fuego frontal. Sus cohetes le hacen un 82 % menos de daño al impulsarse.</div>
+                <div class="rc-kit"><span><i>1</i>Cohetes</span><span><i>2</i>Granadas</span><span><i>3</i>Rotativa</span></div>
+              </div>
+            </button>
+            <button class="runner-card" data-runner="ospen" style="--card-accent:#22d3ee">
+              <div class="rc-portrait-wrap">
+                <img class="rc-portrait" src="assets/optimized/ui/runner_ospen.webp" alt="" decoding="async">
+                <div class="rc-badge">Velocidad extrema</div>
+              </div>
+              <div class="rc-info">
+                <div class="rc-head"><div class="rc-name">OSPEN</div></div>
+                <div class="rc-specs"><span>Salud <b>95</b></span><span>Velocidad <b>14,4 m/s</b></span></div>
+                <div class="rc-desc">Salta mientras te deslizas para cruzar grandes distancias. Los cohetes no te impulsan.</div>
+                <div class="rc-kit"><span><i>1</i>Escopeta</span><span><i>2</i>Cohetes</span><span><i>3</i>Bláster</span></div>
+              </div>
+            </button>
+            <button class="runner-card" data-runner="crisnow" style="--card-accent:#65baff">
+              <div class="rc-portrait-wrap">
+                <img class="rc-portrait" src="assets/optimized/ui/runner_crisnow.webp" alt="" decoding="async">
+                <div class="rc-badge">Tiro de precisión</div>
+              </div>
+              <div class="rc-info">
+                <div class="rc-head"><div class="rc-name">CRISNOW</div></div>
+                <div class="rc-specs"><span>Salud <b>100</b></span><span>Velocidad <b>12,2 m/s</b></span></div>
+                <div class="rc-desc">Apunta a 2×, 3,5× o 5×. Inflige un 45 % más de daño. Sus propias explosiones son letales.</div>
+                <div class="rc-kit"><span><i>1</i>Bláster</span><span><i>2</i>Cohetes</span><span><i>3</i>Riel</span></div>
+              </div>
+            </button>
+            <button class="runner-card" data-runner="nocode" style="--card-accent:#c689ff">
+              <div class="rc-portrait-wrap">
+                <img class="rc-portrait" src="assets/optimized/ui/runner_nocode.webp" alt="" decoding="async">
+                <div class="rc-badge">Fortuna caótica</div>
+              </div>
+              <div class="rc-info">
+                <div class="rc-head"><div class="rc-name">NOCODE</div></div>
+                <div class="rc-specs"><span>Salud <b>100</b></span><span>Velocidad <b>12,5 m/s</b></span></div>
+                <div class="rc-desc">Usa cohetes sin sufrir daño propio. Encuentra más suministros y activa mecanismos por suerte.</div>
+                <div class="rc-kit"><span><i>1</i>Bláster</span><span><i>2</i>Cohetes</span><span><i>3</i>Riel</span></div>
+              </div>
+            </button>
+          </div>
+
+          <div class="subpanel-footer">
+            <div class="loadout-chip">RUTA · <strong id="runners-zone-label">ZONA 1 • FUNDICIÓN INDUSTRIAL</strong></div>
+            <div class="cta-row">
+              <button class="btn-secondary" id="btn-runners-to-worlds">
+                <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
+                <span>ELEGIR MUNDO</span>
+              </button>
+              <button class="btn-primary" id="btn-runners-play" disabled>JUGAR AHORA</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TITLE SETTINGS MODAL -->
+  <div id="settings-overlay" class="overlay">
+    <div class="panel modal-panel comic-bulkhead">
+      <div class="bulkhead-scroll">
+        <div class="subpanel-header">
+          <div>
+            <div class="title-kicker"><img class="kicker-logo" src="assets/optimized/ui/rustfall_logo.webp" alt="RustFall"><span>• CONFIGURACIÓN DEL SISTEMA</span></div>
+            <h2 class="game-title">OPCIONES</h2>
+          </div>
+          <span class="crt-readout crt-green">SISTEMA</span>
+        </div>
+        <div class="settings-box" id="settings-title"></div>
+        <div class="cta-row-stack">
+          <button class="btn-primary" id="btn-close-settings">GUARDAR Y VOLVER</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE & SETTINGS OVERLAY -->
+  <div id="pause-overlay" class="overlay">
+    <div class="panel modal-panel comic-bulkhead">
+      <div class="bulkhead-scroll">
+        <div class="subpanel-header">
+          <div>
+            <div class="title-kicker"><img class="kicker-logo" src="assets/optimized/ui/rustfall_logo.webp" alt="RustFall"><span>• SISTEMA EN PAUSA</span></div>
+            <h2 class="game-title">PAUSA Y AJUSTES</h2>
+          </div>
+          <span class="crt-readout crt-amber">PAUSA</span>
+        </div>
+        <div class="settings-box" id="settings-pause"></div>
+        <div class="cta-row-stack">
+          <button class="btn-primary" id="btn-resume">CONTINUAR</button>
+          <div class="cta-row-split">
+            <button class="btn-secondary" id="btn-restart">REINICIAR</button>
+            <button class="btn-secondary" id="btn-respawn">
+              <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
+              <span>REAPARECER</span>
+            </button>
+            <button class="btn-secondary" id="btn-menu">
+              <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
+              <span>MENÚ PRINCIPAL</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VICTORY OVERLAY -->
+  <div id="victory-overlay" class="overlay">
+    <div class="panel victory-panel comic-bulkhead">
+      <div class="bulkhead-scroll">
+        <div class="subpanel-header">
+          <div>
+            <div class="title-kicker"><img class="kicker-logo" src="assets/optimized/ui/rustfall_logo.webp" alt="RustFall"><span id="vic-mode">CAMPAÑA</span></div>
+            <h2 class="game-title" id="vic-title">NÚCLEO ALCANZADO</h2>
+          </div>
+          <span class="crt-readout crt-amber" id="vic-tag">VICTORIA</span>
+        </div>
+        <p class="game-sub" id="victory-sub">Superaste las 5 zonas dimensionales hasta la cima de la Ciudadela Hiperveloz.</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-k">TIEMPO FINAL</div>
+            <div class="stat-v" id="vic-time">00:00.0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-k">CORREDOR</div>
+            <div class="stat-v" id="vic-runner">WUSCHELKOPF</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-k">BAJAS</div>
+            <div class="stat-v" id="vic-kills">0</div>
+          </div>
+          <div class="stat-box"><div class="stat-k">MUERTES</div><div class="stat-v" id="vic-deaths">0</div></div>
+          <div class="stat-box"><div class="stat-k">REINTENTOS</div><div class="stat-v" id="vic-retries">0</div></div>
+          <div class="stat-box"><div class="stat-k">MEJOR TIEMPO</div><div class="stat-v" id="vic-best">—</div></div>
+        </div>
+        <div class="cta-row-stack">
+          <button class="btn-primary" id="btn-play-again">JUGAR DE NUEVO</button>
+          <button class="btn-secondary" id="btn-vic-menu">
+            <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
+            <span>MENÚ PRINCIPAL</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="crt-overlay" aria-hidden="true"></div>
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
