@@ -16,6 +16,7 @@ import {RaceOutputPass} from './raceOutput';
 import { createAudio, type AudioManager } from './audio';
 import { loadState, saveState, setTouchControls } from './platform';
 import { CRISNOW_ZOOM_LEVELS, DEFAULT_SETTINGS, RUNNERS, WEAPONS_BY_ID, ZONES, ZONE_START_CHECKPOINT } from './config';
+import {WallFragments} from './fragments';
 import { ImpactDecalSystem } from './decals';
 import { LEVEL_JUMP_PADS, LEVEL_PORTALS, trackCurveX } from './levelData';
 import { IndustrialMusicEngine } from './music';
@@ -31,6 +32,14 @@ const STAND_EYE = 1.54;
 const SLIDE_EYE = 0.78;
 const MAX_PITCH = 1.46;
 const START_KEYS=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyF','ShiftLeft','ShiftRight','KeyC'];
+
+// Composer propagates resize to every pass. Downsample here so it allocates
+// the bloom chain once per resize, at its actual working resolution.
+class HalfResolutionBloom extends UnrealBloomPass {
+  override setSize(width:number,height:number){
+    super.setSize(Math.max(1,Math.floor(width/2)),Math.max(1,Math.floor(height/2)));
+  }
+}
 
 export class RustFallGame {
   private canvas: HTMLCanvasElement;
@@ -53,9 +62,11 @@ export class RustFallGame {
   private world!: BuiltWorld;
   private weapons!: WeaponSystem;
   private decals!: ImpactDecalSystem;
+  private fragments?: WallFragments;
   private ui!: GameUI;
   private contextLost = false;
   private composerFailed = false;
+  private environment?:THREE.WebGLRenderTarget;
   private resizeObserver: ResizeObserver | null = null;
   private combatHeat = 0;
   private rocketReloadSfxTimer = 0;
@@ -76,7 +87,10 @@ export class RustFallGame {
   private zoomed = false;
   private zoomLevel = 0;
   private speedBurst = 0;
-  private settings: UserSettings = { ...DEFAULT_SETTINGS };
+  private settings: UserSettings = { ...DEFAULT_SETTINGS,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches };
+  // Players can open the options before an embedded host has returned its save.
+  private startupChanges:Partial<UserSettings>|null={};
+  private savingSettings=false;
 
   // Player kinematics
   private motion = new RunnerMotor();
@@ -85,6 +99,12 @@ export class RustFallGame {
   private purgeShots=false;
   private accumulator = 0;
   private gamepad: Gamepad | null = null;
+  private padMode=false;
+  private usePad(active:boolean){
+    if(active===this.padMode)return;
+    this.padMode=active;
+    this.ui.setInputMode(active,this.zoomed,this.zoomLevel);
+  }
   private gamepadButtons=0;
   private padSuppressed=0;
   private nav=new MenuNavigation(()=>this.audio.playSfx('ui_hover',{volume:0.19,minGapMs:75}));
@@ -152,7 +172,7 @@ export class RustFallGame {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
+    this.bloomPass = new HalfResolutionBloom(
       new THREE.Vector2(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2))),
       0.23,
       0.42,
@@ -184,7 +204,18 @@ export class RustFallGame {
   public async init(): Promise<void> {
     this.ui = new GameUI({
       onSelectMode:(mode)=>this.selectMode(mode),
-      onRestart:()=>this.startGame(),
+      onRestart:()=>this.startGame(this.practiceOffset),
+      onPracticeFrom:offset=>{
+        if(this.screen==='paused' && this.race.mode==='practice')this.startGame(offset);
+      },
+      onContinueRoute:()=>{
+        if(this.screen!=='gameover')return;
+        if(this.race.mode==='practice')this.selectMode('trial');
+        else if(this.race.mode==='trial'&&this.race.finish<LEVEL_PORTALS.length-1){
+          this.selectZone(LEVEL_PORTALS[this.race.finish].targetZone);
+        }else return;
+        this.startGame();
+      },
       onSelectRunner: (id) => this.selectRunner(id),
       onSelectZone: (id) => this.selectZone(id),
       onMenuViewChange: (_view) => {
@@ -202,7 +233,7 @@ export class RustFallGame {
         this.resume();
       },
       onMenu: () => this.returnToMenu(),
-      onPlayAgain: () => this.startGame(),
+      onPlayAgain: () => this.startGame(this.practiceOffset),
       onSwitchWeapon: (idx) => this.switchWeapon(idx),
       onToggleMute: () => this.audio.toggleMute(),
       onPauseClick: () => {
@@ -212,12 +243,15 @@ export class RustFallGame {
       onSettingsChange: (partial) => this.updateSettings(partial),
     });
 
+    this.ui.syncSettings(this.settings);
+    this.refreshSelection();
     void this.radio.preload();
+    void this.audio.prepare(this.runnerId);
 
     // Load world geometry and persisted settings in parallel
-    const [world, savedSettings] = await Promise.all([
+    const [world] = await Promise.all([
       buildWorld(this.scene,(done,total)=>this.ui.loading('Recursos',done,total)),
-      loadState<Partial<UserSettings>>(SETTINGS_KEY, {}).catch(() => ({})),
+      loadState<Partial<UserSettings>>(SETTINGS_KEY, {}).catch(() => ({})).then(saved=>this.applyLoadedSettings(saved)),
       this.race.load(),
     ]);
 
@@ -230,8 +264,9 @@ export class RustFallGame {
       if(pipe.shape==='capsule')this.solids.push(pipeBody(pipe,this.solids.length));
     }
     this.collisionGrid=new CollisionGrid(this.solids);
-    this.applyLoadedSettings(savedSettings);
 
+    const wall=world.colliders.find(c=>c.kind==='destructible');
+    if(wall)this.fragments=new WallFragments(this.scene,wall);
     this.weapons = new WeaponSystem(this.scene, this.camera, world.weaponTemplates, world.projectileTextures);
     this.weapons.viewRoot.visible = false;
     this.weapons.setAspect(this.camera.aspect);
@@ -241,21 +276,7 @@ export class RustFallGame {
       world.projectileTextures.decalBulletAtlas
     );
 
-    // Bake cohesive warm ambient reflections from the uploaded skybox texture
-    try {
-      const envSrc = world.skyEnvSource.clone();
-      envSrc.mapping = THREE.EquirectangularReflectionMapping;
-      envSrc.colorSpace = THREE.SRGBColorSpace;
-      envSrc.needsUpdate = true;
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      pmrem.compileEquirectangularShader();
-      this.scene.environment = pmrem.fromEquirectangular(envSrc).texture;
-      this.scene.environmentIntensity = 0.32;
-      pmrem.dispose();
-      envSrc.dispose();
-    } catch (err) {
-      console.warn('PMREM environment omitido:', err);
-    }
+    this.buildEnvironment();
 
     // Prepare the compositor, view model and instanced impact pass during loading.
     this.ui.setSelectedRunner(this.runnerId);
@@ -296,11 +317,47 @@ export class RustFallGame {
     this.loop(performance.now());
   }
 
+  private buildEnvironment(){
+    // A PMREM is rendered on the GPU. Its pixels have to be baked again after
+    // losing the WebGL context, even though the source texture is still valid.
+    const source=this.world.skyEnvSource.clone();
+    const pmrem=new THREE.PMREMGenerator(this.renderer);
+    try{
+      source.mapping=THREE.EquirectangularReflectionMapping;
+      source.colorSpace=THREE.SRGBColorSpace;
+      source.needsUpdate=true;
+      this.environment=pmrem.fromEquirectangular(source);
+      this.scene.environment=this.environment.texture;
+      this.scene.environmentIntensity=0.32;
+    }catch(err){
+      console.warn('Reflejos ambientales no disponibles',err);
+    }finally{
+      pmrem.dispose();
+      source.dispose();
+    }
+  }
+
+  private releaseRenderTargets(){
+    // Detach the old context's disposal listeners before the new GL context
+    // receives a resize event. The composer recreates these buffers on demand.
+    const bloom=this.bloomPass;
+    for(const target of [this.composer.renderTarget1,this.composer.renderTarget2,
+      bloom.renderTargetBright,...bloom.renderTargetsHorizontal,...bloom.renderTargetsVertical]){
+      target.dispose();
+    }
+    this.scene.environment=null;
+    this.environment?.dispose();
+    this.environment=undefined;
+  }
+
   private applyLoadedSettings(raw: Partial<UserSettings> | null | undefined): void {
     const defaults={...DEFAULT_SETTINGS, reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches};
-    this.settings=sanitizeSettings(raw,defaults);
+    const changes=this.startupChanges??{};
+    this.startupChanges=null;
+    this.settings=sanitizeSettings(changes,sanitizeSettings(raw,defaults));
     this.applyMix();
     this.applyGraphics();
+    if(Object.keys(changes).length)void this.persistSettings();
   }
 
   private applyMix() {
@@ -329,7 +386,21 @@ export class RustFallGame {
     this.applyMix();
     if(previous.quality!==this.settings.quality)this.applyGraphics();
     if(this.handle)this.syncHandleState();
-    void saveState(SETTINGS_KEY,this.settings);
+    if(this.startupChanges)Object.assign(this.startupChanges,partial);
+    else void this.persistSettings();
+  }
+
+  // Serialize writes and coalesce slider movements while a save is pending.
+  private async persistSettings(){
+    if(this.savingSettings)return;
+    this.savingSettings=true;
+    try{
+      let submitted:UserSettings;
+      do{
+        submitted=this.settings;
+        await saveState(SETTINGS_KEY,submitted);
+      }while(submitted!==this.settings);
+    }finally{this.savingSettings=false}
   }
 
   private registerHandle(): void {
@@ -487,8 +558,11 @@ export class RustFallGame {
     if (this.handle) this.syncHandleState();
   }
 
-  public startGame(): void {
-    this.unlockAudioAndMusic();
+  private practiceOffset=0;
+  public startGame(requestedOffset=0): void {
+    if(this.contextLost)return;
+    this.audio.unlock();
+    this.radio.warmDecode();
     this.firingHeld=this.dragLooking=false;
     this.padSuppressed=this.gamepadButtons;
     (document.activeElement as HTMLElement)?.blur?.();
@@ -497,7 +571,8 @@ export class RustFallGame {
     this.race.begin(this.selectedMode,this.selectedZone,this.runnerId);
     this.ghost.stop();
     if(this.selectedMode==='trial')void this.ghost.start(this.runnerId,this.race.loadGhost());
-    const startCp=this.race.start;
+    this.practiceOffset=this.selectedMode==='practice'?Math.max(0,Math.min(2,requestedOffset|0)):0;
+    const startCp=this.race.start+this.practiceOffset;
     this.maxHp = cfg.maxHp;
     this.hp = cfg.maxHp;
     this.kills = 0;
@@ -517,7 +592,8 @@ export class RustFallGame {
     this.ui.setZoomed(false, 0);
 
     this.audio.reset();
-    this.vocalGate=this.bumpGate=0;
+    this.vocalGate=this.bumpGate=this.critNoticeCooldown=0;
+    this.sampleTime=this.sampleCount=0;
     this.chainRunning=false;
     this.audio.primeRunner(this.runnerId);
     this.audio.playSfx("ui_play_start",{volume:0.6});
@@ -531,12 +607,13 @@ export class RustFallGame {
     this.rocketReloadSfxTimer = 0;
     this.weapons.switchTo(0);
     this.weapons.viewRoot.visible = true;
-    this.ui.beginRace(this.race);
+    this.ui.beginRace(this.race,this.practiceOffset);
     this.teleportToCheckpoint(startCp, false);
     this.race.sample(0,this.motion,this.yaw);
 
     this.music.setPaused(false);
     this.music.setTrack(this.currentZone);
+    this.music.startIfUnlocked();
     this.radio.resetCooldowns();
 
     this.screen = 'playing';
@@ -549,6 +626,7 @@ export class RustFallGame {
     this.render();
 
     this.enableTouchControls();
+    this.timer.reset();
     this.requestPointerLockSafe();
     this.syncHandleState();
   }
@@ -582,6 +660,7 @@ export class RustFallGame {
       en.hull.active=en.alive;
       en.hull.cx=en.def.x;en.hull.cy=en.def.y+en.hull.h/2;en.hull.cz=en.def.z;
       en.phase=0;en.hurtFlash=0;
+      en.root.scale.setScalar(1);
       en.hp = en.maxHp;
       en.x = en.def.x;
       en.y = en.def.y;
@@ -632,7 +711,7 @@ export class RustFallGame {
   }
 
   public resume(): void {
-    if (this.screen !== 'paused') return;
+    if (this.screen !== 'paused' || this.contextLost) return;
     this.unlockAudioAndMusic();
     this.screen = 'playing';
     this.padSuppressed=this.gamepadButtons;
@@ -757,6 +836,7 @@ export class RustFallGame {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     this.camera.fov = this.baseFov();
     this.weapons.resetPose();
+    this.fragments?.clear();
     this.camera.updateProjectionMatrix();
     this.setZoom(false);
     this.rocketReloadSfxTimer = 0;
@@ -803,7 +883,13 @@ export class RustFallGame {
     this.teleportToCheckpoint(this.checkpoint, false);
   }
 
-  private onFirstGesture = (): void => {
+  private onFirstGesture = (event:Event): void => {
+    this.usePad(false);
+    if(this.audio.context?.state==='running')return;
+    if(event.target instanceof Element && event.target.closest('#btn-start,#btn-worlds-play,#btn-runners-play')){
+      this.audio.unlock();
+      return;
+    }
     this.unlockAudioAndMusic();
   };
 
@@ -826,20 +912,25 @@ export class RustFallGame {
       e.preventDefault();
       this.contextLost = true;
       this.pause();
+      this.ui.graphicsUnavailable(true);
+      this.releaseRenderTargets();
     });
     this.canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
       this.lastViewport=undefined;
       this.composerFailed = false;
       this.renderer.shadowMap.needsUpdate = true;
+      this.buildEnvironment();
       this.onResize();
+      this.ui.graphicsUnavailable(false);
+      this.timer.reset();
     });
     this.canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
     });
 
     window.addEventListener('keydown', (e) => {
-      if(e.repeat)return;
+      if(e.repeat||this.contextLost)return;
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (this.screen === 'playing') this.pause();
         else if (this.screen === 'paused') this.resume();
@@ -879,7 +970,7 @@ export class RustFallGame {
       } else if (e.code === 'KeyF') {
         this.fireWeapon();
       } else if(e.code==='KeyT'&&this.race.mode!=='campaign'){
-        this.startGame();
+        this.startGame(this.practiceOffset);
       } else if(e.code==='KeyM'){
         this.ui.setMuted(this.audio.toggleMute());
       }
@@ -962,7 +1053,7 @@ export class RustFallGame {
   }
 
   private requestPointerLockSafe(): void {
-    if (this.pointerLocked||window.matchMedia('(pointer: coarse)').matches) return;
+    if (this.pointerLocked||this.padMode||window.matchMedia('(pointer: coarse)').matches) return;
     try {
       const lock=this.canvas.requestPointerLock?.();
       void lock?.catch(() => this.ui.setPointerHintVisible(this.screen==='playing' && !this.pointerLocked));
@@ -996,7 +1087,6 @@ export class RustFallGame {
     this.renderer.setDrawingBufferSize(w,h,ratio);
     if(!last || ratio!==last.ratio)this.composer.setPixelRatio(ratio);
     if(!last || w!==last.w || h!==last.h)this.composer.setSize(w,h);
-    this.bloomPass.setSize(Math.max(1,Math.floor(w*ratio/2)),Math.max(1,Math.floor(h*ratio/2)));
   };
 
   private adaptResolution(dt:number) {
@@ -1035,8 +1125,9 @@ export class RustFallGame {
     const dt = STEP*steps;
     this.world.applyZoneAtmosphere(this.currentZone, dt);
     this.world.updateVisuals(this.worldTime,dt,this.settings.quality!=='fast'&&this.resolution>0.72);
+    this.fragments?.update(dt);
     this.ghost.update(this.elapsed,this.camera.position,this.settings.ghost);
-    this.guidance.update(this.camera,this.checkpoint,-this.motion.z,this.settings.guides,this.zoomed,this.coarse);
+    this.guidance.update(this.camera,this.checkpoint,-this.motion.z,this.settings.guides,this.zoomed,this.coarse,this.padMode);
     const horizSpeed = Math.hypot(this.motion.vx, this.motion.vz);
     this.audio.listen(this.motion.x,this.motion.y+this.currentEyeHeight,this.motion.z,this.yaw,horizSpeed,this.currentZone);
     const heat = Math.min(1, this.combatHeat);
@@ -1166,6 +1257,10 @@ export class RustFallGame {
     const pad=this.gamepad=pads?.find(p=>!!p&&p.connected&&p.mapping==='standard')??null;
     if (!pad) {
       if(this.padAim){this.setZoom(false);this.padAim=false}
+      if(this.padMode){
+        this.usePad(false);
+        if(this.screen==='playing')this.pause();
+      }
       this.gamepadButtons=this.padSuppressed=0;return;
     }
     let mask=0;
@@ -1173,6 +1268,7 @@ export class RustFallGame {
     const pressed=mask&~this.gamepadButtons;
     this.gamepadButtons=mask;
     this.padSuppressed&=mask;
+    if(pressed||pad.axes.some(v=>Math.abs(v)>.24))this.usePad(true);
     if((pressed&(1<<9))&&(this.screen==='playing'||this.screen==='paused')){
       if(this.screen==='playing')this.pause();else this.resume();
       return;
@@ -1236,6 +1332,7 @@ export class RustFallGame {
       crouch:!!key('ShiftLeft','ShiftRight') || this.keys.has('KeyC') || this.padHeld(1) || !!this.touch?.crouch,
       jumpHeld:this.keys.has('Space') || this.padHeld(0) || !!this.touch?.jump
     }, this.collisionGrid.at(this.motion.z), LEVEL_JUMP_PADS);
+    this.currentEyeHeight=this.motion.eyeLimit(this.currentEyeHeight);
     const e=this.motion.events;
     if (e.hazard) this.damagePlayer(e.hazard.kind==='crusher'?24:20,this.enemyFrom.set(e.hazard.cx,e.hazard.cy,e.hazard.cz));
     if(e.bump>7.8&&this.elapsed>=this.bumpGate){
@@ -1419,10 +1516,10 @@ export class RustFallGame {
     });
     document.addEventListener('click',event=>{
       const button=(event.target as Element)?.closest('button:not(:disabled)');
-      if(!button||!this.handle)return;
-      this.unlockAudioAndMusic();
+      if(!button||!this.handle||(!event.isTrusted&&this.screen!=='paused'&&button.classList.contains('cfg-tab')))return;
       const id=button.id;
-      if(['btn-start','btn-worlds-play','btn-runners-play','btn-play-again','btn-menu'].includes(id))return;
+      if(['btn-start','btn-worlds-play','btn-runners-play','btn-play-again','btn-menu','btn-continue-route'].includes(id))return;
+      this.unlockAudioAndMusic();
       const clip=button.hasAttribute('data-runner')?'ui_character_confirm':
         button.hasAttribute('data-zone')?'ui_select':id.includes('back')?'ui_back':
         id.includes('open')?'ui_menu_open':id.includes('close')||id==='btn-resume'?'ui_menu_close':'ui_click';
@@ -1443,12 +1540,12 @@ export class RustFallGame {
     dist: number;
     point: THREE.Vector3;
     normal: THREE.Vector3;
-    destructibleCol?: RuntimeCollider;
+    surface?: RuntimeCollider;
   } | null {
     let bestDist = maxDist;
     let bestPoint: THREE.Vector3 | null = null;
     let bestNormal: THREE.Vector3 | null = null;
-    let bestDestructible: RuntimeCollider | undefined;
+    let surface: RuntimeCollider | undefined;
 
     for (const col of this.world.colliders) {
       if (!col.active || col.kind === 'laser') continue;
@@ -1460,7 +1557,7 @@ export class RustFallGame {
         bestDist = hit.dist;
         bestPoint = hit.point;
         bestNormal = hit.normal;
-        bestDestructible = col.kind === 'destructible' ? col : undefined;
+        surface = col;
       }
     }
 
@@ -1472,7 +1569,7 @@ export class RustFallGame {
         bestDist = hit.dist;
         bestPoint = hit.point;
         bestNormal = hit.normal;
-        bestDestructible = undefined;
+        surface = undefined;
       }
     }
 
@@ -1481,7 +1578,7 @@ export class RustFallGame {
       dist: bestDist,
       point: bestPoint,
       normal: bestNormal,
-      destructibleCol: bestDestructible,
+      surface,
     };
   }
 
@@ -1491,8 +1588,8 @@ export class RustFallGame {
 
     const worldHit = this.raycastWorld(origin, dir, maxDist, 0);
     const endDist = worldHit ? worldHit.dist : maxDist;
-    if (worldHit?.destructibleCol) {
-      this.damageDestructible(worldHit.destructibleCol, dmg);
+    if (worldHit?.surface?.kind==='destructible') {
+      this.damageDestructible(worldHit.surface, dmg);
     }
 
     for (const sw of this.world.switches) {
@@ -1524,7 +1621,7 @@ export class RustFallGame {
 
     if (worldHit) {
       this.audio.at('railgun_impact_metal',worldHit.point.x,worldHit.point.y,worldHit.point.z,0.69);
-      this.decals.spawn(worldHit.point, worldHit.normal, 'rail');
+      this.decals.spawn(worldHit.point, worldHit.normal, 'rail',undefined,worldHit.surface);
       this.weapons.spawnStructureImpact(worldHit.point, worldHit.normal, 0x38bdf8, 1.15);
     }
   }
@@ -1642,15 +1739,16 @@ export class RustFallGame {
       }
 
       if (!hit && worldHit) {
-        const { point, normal, destructibleCol } = worldHit;
+        const { point, normal, surface } = worldHit;
+        const destructibleCol=surface?.kind==='destructible'?surface:undefined;
         if (p.kind === 'rocket') {
           this.detonateExplosive(point, 6.8, p.damage, true, normal);
-          this.decals.spawn(point, normal, 'scorch');
+          this.decals.spawn(point, normal, 'scorch',undefined,surface);
           hit = true;
         } else if (p.kind === 'grenade') {
           if (destructibleCol || (p.bounces ?? 0) <= 0) {
             this.detonateExplosive(point, 6.4, p.damage, false, normal);
-            this.decals.spawn(point, normal, 'scorch');
+            this.decals.spawn(point, normal, 'scorch',undefined,surface);
             hit = true;
           } else {
             p.bounces = (p.bounces ?? 1) - 1;
@@ -1673,11 +1771,11 @@ export class RustFallGame {
           this.audio.at(impactSound,point.x,point.y,point.z,0.46,{minGapMs:110,jitter:0.1});
           const burstCol = p.kind === 'shotgun_pellet' ? 0xff8c38 : p.kind === 'chaingun' ? 0xfb923c : 0xffe033;
           this.weapons.spawnStructureImpact(point, normal, burstCol, p.kind === 'shotgun_pellet' ? 0.6 : 0.92);
-          this.decals.spawn(point, normal, 'bullet', p.kind === 'shotgun_pellet' ? 0.34 : 0.50);
+          this.decals.spawn(point, normal, 'bullet', p.kind === 'shotgun_pellet' ? 0.34 : 0.50,surface);
           hit = true;
         } else {
           this.weapons.spawnStructureImpact(point, normal, 0xff4433, 0.7);
-          this.decals.spawn(point, normal, 'bullet', 0.38);
+          this.decals.spawn(point, normal, 'bullet', 0.38,surface);
           hit = true;
         }
       }
@@ -1691,6 +1789,7 @@ export class RustFallGame {
 
   private stampNearestSurfaceScorch(pos: THREE.Vector3): void {
     let bestDist = 2.8;
+    let surface:RuntimeCollider|undefined;
     let bestSurf: { point: THREE.Vector3; normal: THREE.Vector3 } | null = null;
     for (const col of this.world.colliders) {
       if (!col.active || col.kind === 'laser') continue;
@@ -1698,6 +1797,7 @@ export class RustFallGame {
       if (res.dist < bestDist) {
         bestDist = res.dist;
         bestSurf = res;
+        surface=col;
       }
     }
     for (const sc of this.world.scenicColliders) {
@@ -1708,10 +1808,11 @@ export class RustFallGame {
       if (res.dist < bestDist) {
         bestDist = res.dist;
         bestSurf = res;
+        surface=undefined;
       }
     }
     if (bestSurf) {
-      this.decals.spawn(bestSurf.point, bestSurf.normal, 'scorch');
+      this.decals.spawn(bestSurf.point, bestSurf.normal, 'scorch',undefined,surface);
       this.weapons.spawnSmokePuffs(bestSurf.point, bestSurf.normal, 4, 1.15, 0xc4beb8, 0.56);
     }
   }
@@ -1731,10 +1832,21 @@ export class RustFallGame {
     const cfg = RUNNERS[this.runnerId];
 
     // Rocket-Jump / Blast Impulse & Runner-Specific Self-Damage Rules
-    const playerCenter = new THREE.Vector3(this.motion.x, this.motion.y + 0.9, this.motion.z);
+    // Offset an impact out of the wall it touched. Solid cover shields the
+    // player, enemies and remote relays. Laser curtains can still be shot through.
+    const source=surfaceNormal?pos.clone().addScaledVector(surfaceNormal,0.035):pos;
+    const ray=new THREE.Vector3();
+    const exposed=(x:number,y:number,z:number,target?:RuntimeCollider)=>{
+      ray.set(x,y,z).sub(source);
+      const length=ray.length();
+      if(length<.08)return true;
+      const obstruction=this.raycastWorld(source,ray.multiplyScalar(1/length),length-.02);
+      return !obstruction||!!target&&obstruction.surface===target;
+    };
+    const playerCenter = new THREE.Vector3(this.motion.x, this.motion.y + (this.motion.sliding?.5:.9), this.motion.z);
     const delta = playerCenter.sub(pos);
     const dist = delta.length();
-    if (dist < blastRadius) {
+    if (dist < blastRadius && exposed(this.motion.x,this.motion.y+(this.motion.sliding?.5:.9),this.motion.z)) {
       const falloff = 1 - dist / blastRadius;
 
       if (!cfg.canRocketJump) {
@@ -1796,30 +1908,30 @@ export class RustFallGame {
     for (const en of this.world.enemies) {
       if (!en.alive) continue;
       const d = Math.hypot(en.x - pos.x, en.y + 1.0 - pos.y, en.z - pos.z);
-      if (d < blastRadius) {
+      if (d < blastRadius && exposed(en.x,en.hull.cy,en.z)) {
         this.damageEnemy(en, Math.round(dmgBase * (1 - (d / blastRadius) * 0.42)));
-      }
-    }
-
-    for (const col of this.world.colliders) {
-      if (!col.active || col.kind !== 'destructible') continue;
-      const d = Math.hypot(col.cx - pos.x, col.cy - pos.y, col.cz - pos.z);
-      if (d < blastRadius + 1.5) {
-        this.damageDestructible(col, dmgBase);
       }
     }
 
     for (const sw of this.world.switches) {
       if (sw.activated) continue;
-      const d = Math.hypot(sw.def.x - pos.x, sw.def.y - pos.y, sw.def.z - pos.z);
-      if (d < blastRadius) {
-        this.activateSwitch(sw);
+      const {x,y,z}=sw.def;
+      if(Math.hypot(x-pos.x,y-pos.y,z-pos.z)<blastRadius&&exposed(x,y,z))this.activateSwitch(sw);
+    }
+
+    for(const col of this.world.colliders) {
+      if(!col.active||col.kind!=='destructible')continue;
+      const closest=closestSurfaceOnBox(pos,col.cx,col.cy,col.cz,col.w,col.h,col.d,0,0);
+      const target=closest.point;
+      if(closest.dist<blastRadius&&exposed(target.x,target.y,target.z,col)){
+        this.damageDestructible(col,dmgBase);
       }
     }
   }
 
-  private damageDestructible(col: { hp: number; active: boolean; mesh: THREE.Object3D; cx: number; cy: number; cz: number }, dmg: number): void {
-    col.hp -= dmg;
+  private damageDestructible(col:RuntimeCollider, dmg:number):void {
+    if(!col.active)return;
+    col.hp = Math.max(0,col.hp-dmg);
     const isCrit = this.runnerId === 'crisnow';
     this.ui.triggerHitmarker(isCrit);
     this.audio.playSfx(isCrit ? 'crit_hit' : 'hit', { volume: isCrit ? 0.65 : 0.6 });
@@ -1833,7 +1945,13 @@ export class RustFallGame {
     if (col.hp <= 0) {
       col.active = false;
       col.mesh.visible = false;
-      this.weapons.spawnExplosion(new THREE.Vector3(col.cx, col.cy, col.cz), 4.5, 0xff8833);
+      this.fragments?.burst(col,this.camera.position.z,this.settings.reducedMotion);
+      const center=new THREE.Vector3(col.cx,col.cy,col.cz);
+      this.weapons.spawnExplosion(center,this.settings.reducedMotion?1.6:3.5,0xff8833);
+      if(!this.settings.reducedMotion){
+        this.weapons.spawnParticles(center,0xffad47,16,12,23);
+        this.weapons.spawnSmokePuffs(center,new THREE.Vector3(0,1,0),5,1.97,0xb28c73,.36);
+      }
       this.audio.at('collapse',col.cx,col.cy,col.cz,0.9);
       this.ui.showBanner('¡MURO DESTRUIDO!', 1.6);
     }
@@ -2147,7 +2265,7 @@ export class RustFallGame {
     // An intermediate checkpoint still counts if a rocket jump clears its ring.
     // At the exit the player has to enter the visible core.
     const finish=index===this.race.finish;
-    const crossed=dz<=0.55 && dy>=-0.45 && dy<4.1 && dx<3.3;
+    const crossed=dz<=0.55 && dy>=-0.45 && dy<4.1 && (finish?(dz>=-1.05&&dx<1.98):dx<3.3);
     const past=dz<=-0.1 && y>=p.y-0.3 && (dx<7.6||dz<-6);
     if(!crossed&&(finish||!past))return;
 

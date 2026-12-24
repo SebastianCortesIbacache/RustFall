@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RuntimeCollider } from './types';
 
 export type DecalKind = 'bullet' | 'scorch' | 'rail';
 
@@ -122,7 +123,8 @@ export class ImpactDecalSystem {
     alloc(MAX_RAIL_DECALS, railMat, this.railPool);
   }
 
-  public spawn(pos: THREE.Vector3, normal: THREE.Vector3, kind: DecalKind, size?: number): void {
+  public spawn(pos: THREE.Vector3, normal: THREE.Vector3, kind: DecalKind, size?: number, surface?: RuntimeCollider): void {
+    if(surface && !surface.active)return;
     let entry: PooledDecal;
     let scale = size ?? 0.52;
     let cellIdx = 0;
@@ -148,7 +150,22 @@ export class ImpactDecalSystem {
     entry.mesh.geometry = this.cellGeos[cellIdx];
 
     const n = normal.lengthSq() > 0.001 ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
-    entry.mesh.position.copy(pos).addScaledVector(n, 0.032 + Math.random() * 0.01);
+    // Baked geometry has no scene parent. Moving equipment and doors retain their
+    // unrotated local frame, so every decal on them can travel with the surface.
+    const anchored=surface && surface.kind!=='solid';
+    const parent=anchored?surface.mesh:this.group;
+    if(entry.mesh.parent!==parent)parent.add(entry.mesh);
+    entry.mesh.position.copy(pos).addScaledVector(n, 0.009 + Math.random() * 0.003);
+    if(anchored)entry.mesh.position.sub(surface.mesh.position);
+    if(surface) {
+      const room=Math.min(
+        Math.abs(n.x)>.5?Infinity:surface.w*.5-Math.abs(pos.x-surface.cx),
+        Math.abs(n.y)>.5?Infinity:surface.h*.5-Math.abs(pos.y-surface.cy),
+        Math.abs(n.z)>.5?Infinity:surface.d*.5-Math.abs(pos.z-surface.cz)
+      );
+      scale=Math.min(scale,room*1.42);
+      if(scale<0.05){entry.mesh.visible=false;return}
+    }
 
     // Orient plane (+Z) along surface normal, with random in-plane roll for organic variety
     if (Math.abs(n.dot(this.up)) > 0.999) {

@@ -121,10 +121,23 @@ export class AudioManager {
     this.duck(seconds,0.42);
   }
 
-  resolve(key:string) {
+  /** Decode the first loadout during world construction. No output device is opened
+   * until the player acts. Bounded parallelism leaves room for the texture requests.
+   */
+  async prepare(id:RunnerId) {
+    if(typeof OfflineAudioContext==='undefined')return;
+    try{
+      const decoder=new OfflineAudioContext(1,1,32000);
+      const queue=[...menu,'radio','wind','factory',...runnerClips.map(clip=>id+'_'+clip),...legacy,...core];
+      const worker=async()=>{
+        for(let key=queue.shift();key;key=queue.shift())await this.resolve(key,decoder);
+      };
+      await Promise.all(Array.from({length:4},worker));
+    }catch{/* A live AudioContext can still decode on demand. */}
+  }
+  resolve(key:string,ctx:BaseAudioContext|null=this.context) {
     const prev=this.cache.get(key);
     if(prev)return prev;
-    const ctx=this.context;
     if(!ctx)return Promise.resolve(null);
     const url=pathFor(key);
     const p=fetch(resource(url)).then(r=>{

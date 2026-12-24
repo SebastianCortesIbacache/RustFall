@@ -2596,7 +2596,7 @@
                 <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
                 <span>CAMBIAR CORREDOR</span>
               </button>
-              <button class="btn-primary" id="btn-worlds-play" disabled>INICIAR CAMPAÑA</button>
+              <button class="btn-primary" id="btn-worlds-play" disabled>CARGANDO…</button>
             </div>
           </div>
         </div>
@@ -2676,7 +2676,7 @@
                 <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
                 <span>ELEGIR MUNDO</span>
               </button>
-              <button class="btn-primary" id="btn-runners-play" disabled>JUGAR AHORA</button>
+              <button class="btn-primary" id="btn-runners-play" disabled>CARGANDO…</button>
             </div>
           </div>
         </div>
@@ -2764,6 +2764,7 @@
         </div>
         <div class="cta-row-stack">
           <button class="btn-primary" id="btn-play-again">JUGAR DE NUEVO</button>
+          <button class="btn-secondary" id="btn-continue-route" hidden></button>
           <button class="btn-secondary" id="btn-vic-menu">
             <span class="hub-led led-sm hub-led-amber" aria-hidden="true"></span>
             <span>MENÚ PRINCIPAL</span>
@@ -2774,6 +2775,24 @@
   </div>
 
   <div id="crt-overlay" aria-hidden="true"></div>
-  <script type="module" src="dist/bundle.js"></script>
+  <script id="rustfall-host" type="module">
+    function explain(title, message) {
+      const panel = document.querySelector('#menu-view-home .industrial-hub');
+      panel.setAttribute('role', 'alert');
+      const heading = document.createElement('h2');
+      const help = document.createElement('p');
+      heading.textContent = title;
+      help.textContent = message;
+      panel.replaceChildren(heading, help);
+    }
+    if (location.protocol === 'file:') {
+      explain('INICIAR RUSTFALL', 'Abre Jugar RustFall.cmd en la carpeta principal del proyecto o usa el archivo portátil RustFall.html.');
+    } else {
+      import('./dist/bundle.js').catch(error => {
+        console.error(error);
+        explain('CARGA INTERRUMPIDA', 'Comprueba que el servidor está activo y vuelve a abrir la partida.');
+      });
+    }
+  </script>
 </body>
 </html>

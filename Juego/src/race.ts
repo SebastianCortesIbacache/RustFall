@@ -22,7 +22,7 @@ export interface Results {
 export const MODES={
   campaign:{label:'Campaña',hint:'Desde la zona elegida hasta el núcleo de la Ciudadela.'},
   trial:{label:'Contrarreloj',hint:'Una zona con enemigos. Supera al fantasma de tu mejor carrera.'},
-  practice:{label:'Práctica',hint:'Ensaya una zona sin enemigos. Los obstáculos siguen activos.'}
+  practice:{label:'Práctica',hint:'Sin enemigos. Elige el tramo que quieras ensayar desde la pausa.'}
 };
 const key='rustfall_v2_times';
 const traceKey='rustfall_v2_ghost_';

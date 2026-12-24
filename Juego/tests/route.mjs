@@ -1,7 +1,7 @@
 import {launch,inspectPage} from './browser.mjs';
 import {build} from 'esbuild';
 import {serve} from '../scripts/serve.mjs';
-const {url,close}=await serve();
+const {url,close}=await serve(0,true);
 let browser;
 try{
   const code=(await build({entryPoints:['tests/route.ts'],target:'es2022',platform:'browser',format:'iife',bundle:true,globalName:'route',write:false})).outputFiles[0].text;
@@ -49,9 +49,22 @@ try{
     },process.argv[5]==='short');
     console.log(JSON.stringify({viewport,...data}));
     if(process.argv[5]!=='short'&&(!data.result?.victory||data.result?.deaths))process.exitCode=1;
+  }else if(runner==='inputs'){
+    console.log("Teclado y puntería con una cámara a 60 Hz");
+    for(const name of detail&&detail!=='all'?[detail]:['wuschelkopf','ospen','crisnow','nocode']){
+      const result=await page.evaluate(([id,area])=>window.route.play(id,area,false,'campaign',0,true),[name,zone||'foundry']);
+      console.log(JSON.stringify(result));
+      if(!result.victory||result.deaths||(!zone&&(result.points.length!==16||result.launches!==7||result.switches!==5)))process.exitCode=1;
+    }
   }else if(runner==='matrix'){
     for(const mode of ['trial','practice']){
       for(const [i,zone] of ['foundry','spire','void','reactor','citadel'].entries()){
+        if(mode==='practice')for(const offset of [1,2]){
+          const r=await page.evaluate(([zone,offset])=>window.route.play('ospen',zone,false,'practice',offset),[zone,offset]);
+          const ok=r.victory&&!r.deaths&&!r.record&&!r.kills&&r.points.length===4-offset&&r.points[0]===3*i+offset;
+          if(!ok){console.error('ERROR',JSON.stringify(r));process.exitCode=1}
+          else console.log('Práctica',zone,'desde el tramo',offset+1,r.elapsed,'s');
+        }
         for(const id of mode==='practice'?['ospen']:['ospen','wuschelkopf','crisnow','nocode']){
           const r=await page.evaluate(([id,zone,mode])=>window.route.play(id,zone,false,mode),[id,zone,mode]);
           const pass=r.victory&&!r.deaths&&r.points.length===4&&r.points[3]===3*(i+1)&&(mode==='trial'?r.record>0:!r.record&&!r.kills);

@@ -9,6 +9,8 @@ import type { SlotAmmoState } from './weapons';
 export interface UICallbacks {
   onSelectMode:(id:RunMode)=>void;
   onRestart:()=>void;
+  onPracticeFrom:(offset:number)=>void;
+  onContinueRoute:()=>void;
   onSelectRunner: (id: RunnerId) => void;
   onSelectZone: (id: ZoneId) => void;
   onMenuViewChange: (view: MenuView) => void;
@@ -176,6 +178,7 @@ export class GameUI {
 
   private menuView: MenuView = 'home';
   private ready = false;
+  private routeAction="INICIAR CAMPAÑA";
   private bannerTimer = 0;
   private hitmarkerTimer = 0;
   private flashTimer = 0;
@@ -191,6 +194,7 @@ export class GameUI {
       button.onclick=()=>cb.onSelectMode(button.dataset.mode as RunMode);
     }
     document.getElementById('btn-restart')!.onclick=()=>cb.onRestart();
+    document.getElementById('btn-continue-route')!.onclick=()=>cb.onContinueRoute();
     for (const card of this.runnerCards) {
       card.addEventListener('click', () => {
         const id = card.dataset.runner as RunnerId;
@@ -247,6 +251,14 @@ export class GameUI {
   }
 
   public rebuildWeaponBar(weaponIds: WeaponId[]): void {
+    if(weaponIds.length===this.currentLoadout.length && weaponIds.every((id,i)=>id===this.currentLoadout[i])){
+      this.syncActiveWeaponDisplay(weaponIds[0]);
+      for(let i=0;i<this.wepSlots.length;i++){
+        this.wepSlots[i].classList.toggle('active',i===0);
+        this.cdBars[i].style.width='100%';
+      }
+      return;
+    }
     this.currentLoadout = [...weaponIds];
     const isWide = weaponIds.length > 3;
     this.elRightCluster.classList.toggle('wide-arsenal', isWide);
@@ -282,18 +294,27 @@ export class GameUI {
     }
   }
 
+  private padMode=false;
+
+  public setInputMode(pad:boolean,zoom:boolean,level:number) {
+    this.padMode=pad;
+    document.body.classList.toggle('pad-controls',pad);
+    this.showStartGuide();
+    this.setZoomed(zoom,level);
+    if(pad)this.setPointerHintVisible(false);
+  }
+
   public setZoomed(active: boolean, zoomLevel = 0): void {
     const levelIdx = Math.max(0, Math.min(CRISNOW_ZOOM_LEVELS.length - 1, zoomLevel));
     const cfg = CRISNOW_ZOOM_LEVELS[levelIdx];
     this.sniperScope.classList.toggle('active', active);
     this.crosshairWrap.style.opacity = active ? '0' : '1';
     this.elZoomPill.classList.toggle('active', active);
-    this.elZoomPill.textContent = active
-      ? `ZOOM ${cfg.label} (${levelIdx + 1}/${CRISNOW_ZOOM_LEVELS.length}) • RUEDA`
-      : 'CLIC DER. / Z · MIRA　 RUEDA · AUMENTO';
-    if (this.elScopeTag) {
-      this.elScopeTag.textContent = `ÓPTICA TÁCTICA ${cfg.label} (${levelIdx + 1}/${CRISNOW_ZOOM_LEVELS.length}) · RUEDA PARA CAMBIAR`;
-    }
+    const step=this.padMode?'Y':this.isCoarse?'MIRA':'RUEDA';
+    const label=cfg.label+' ('+(levelIdx+1)+'/'+CRISNOW_ZOOM_LEVELS.length+')';
+    this.elZoomPill.textContent=active?'ZOOM '+label+' · '+step:
+      this.padMode?'LT · MIRA　 Y · AUMENTO':'CLIC DER. / Z · MIRA　 RUEDA · AUMENTO';
+    if(this.elScopeTag)this.elScopeTag.textContent='ÓPTICA TÁCTICA '+label+' · '+step+' PARA CAMBIAR';
     this.elScopeZoomSteps.forEach((el, idx) => {
       el.classList.toggle('active', idx === levelIdx);
     });
@@ -324,10 +345,36 @@ export class GameUI {
     this.btnMute.setAttribute('aria-pressed',String(muted));
   }
 
+  private graphicsDialog?:HTMLDialogElement;
+  public graphicsUnavailable(lost:boolean){
+    if(!lost){
+      this.graphicsDialog?.close();
+      this.graphicsDialog?.remove();
+      this.graphicsDialog=undefined;
+      return;
+    }
+    if(this.graphicsDialog)return;
+    const dialog=this.graphicsDialog=document.createElement('dialog');
+    dialog.id='graphics-recovery';
+    dialog.setAttribute('aria-labelledby','graphics-title');
+    dialog.innerHTML='<h2 id="graphics-title">Recuperando la imagen</h2>'+
+      '<p>El motor 3D se ha detenido. Podrás continuar en cuanto vuelva la imagen.</p>'+
+      '<div hidden><p>Si la imagen sigue sin volver, puedes recargar el juego. Perderás la carrera actual.</p>'+
+      '<button class="btn-primary" type="button">RECARGAR JUEGO</button></div>';
+    dialog.oncancel=event=>event.preventDefault();
+    dialog.querySelector('button')!.onclick=()=>location.reload();
+    document.body.append(dialog);
+    dialog.showModal();
+    setTimeout(()=>{if(dialog.open)dialog.querySelector('div')!.hidden=false},8000);
+  }
+
   public loading(label:string,done?:number,total?:number){
     const text=document.getElementById('load-status');
     if(!text||this.ready)return;
     text.textContent=label.toUpperCase()+(done&&total?' · '+done+' / '+total:'…');
+    if(done&&total){
+      text.style.setProperty('--loaded',(100*done/total).toFixed(1)+'%');
+    }else text.style.removeProperty('--loaded');
   }
 
   public setReady(): void {
@@ -335,8 +382,14 @@ export class GameUI {
     this.btnStart.disabled = false;
     this.btnStart.dataset.gate = 'ready';
     this.btnStart.textContent = 'JUGAR';
-    if (this.btnWorldsPlay) this.btnWorldsPlay.disabled = false;
-    if (this.btnRunnersPlay) this.btnRunnersPlay.disabled = false;
+    if(this.btnWorldsPlay){
+      this.btnWorldsPlay.textContent=this.routeAction;
+      this.btnWorldsPlay.disabled=false;
+    }
+    if(this.btnRunnersPlay){
+      this.btnRunnersPlay.textContent='JUGAR AHORA';
+      this.btnRunnersPlay.disabled=false;
+    }
   }
 
   public syncSettings(settings: UserSettings): void {
@@ -429,7 +482,8 @@ export class GameUI {
     const short=['FUNDICIÓN','AGUJA','VACÍO','REACTOR','CIUDADELA'][ZONES[zone].index-1];
     if(this.elHomeZonePill)this.elHomeZonePill.textContent=label+' · '+short;
     if(this.elRunnersZoneLabel)this.elRunnersZoneLabel.textContent=label+' · '+short;
-    if(this.btnWorldsPlay)this.btnWorldsPlay.textContent=mode==='practice'?'PRACTICAR':mode==='trial'?'CORRER AHORA':'INICIAR CAMPAÑA';
+    this.routeAction=mode==='practice'?'PRACTICAR':mode==='trial'?'CORRER AHORA':'INICIAR CAMPAÑA';
+    if(this.ready&&this.btnWorldsPlay)this.btnWorldsPlay.textContent=this.routeAction;
   }
 
   /** Make the browser rasterize the HUD under the opaque title while the GPU loads. */
@@ -438,8 +492,48 @@ export class GameUI {
     this.hud.inert=enabled;
   }
 
-  public beginRace(race:RaceBook){
+  private practiceStart=0;
+  private practicePanel(race:RaceBook,offset:number){
+    const button=document.getElementById('practice-tab')!;
+    const section=document.getElementById('practice-stages')!;
+    const buttons=button.parentElement!;
+    const practice=race.mode==='practice';
+    this.practiceStart=offset;
+    buttons.classList.toggle('has-practice',practice);
+    button.hidden=!practice;
+    section.replaceChildren();
+    if(!practice){
+      if(!section.hidden)buttons.querySelector('button')!.click();
+      return;
+    }
+    const titles=[
+      'Plataformas y blindaje','Salto sobre la colada','Láser y primer puente',
+      'Túnel láser','Torres de impulso','Doble cierre',
+      'Cornisa y plataformas','Blindaje de obsidiana','Ascenso al Reactor',
+      'Compuertas y elevadores','Prensa móvil','Conducto de plasma',
+      'Deslizamiento y salto','Barrera blindada','Impulso final'
+    ];
+    for(let i=0;i<3;i++){
+      const index=race.start+i;
+      const action=document.createElement('button');
+      action.type='button';
+      action.dataset.stage=String(i);
+      action.setAttribute('aria-pressed',String(i===offset));
+      action.innerHTML='<span>0'+(i+1)+'</span><strong>'+titles[index]+'</strong><small>INICIAR →</small>';
+      action.addEventListener('click',()=>this.cb.onPracticeFrom(i));
+      section.append(action);
+    }
+    button.click();
+  }
+
+  public beginRace(race:RaceBook,offset=0){
+    this.practicePanel(race,offset);
     this.race=race;this.hudStarted=false;
+    document.getElementById('attack-direction')!.getAnimations().forEach(a=>a.cancel());
+    this.elAbilityToastText.textContent='';
+    this.elAbilityToastIcon.textContent='';
+    this.elAbilityToast.getAnimations().forEach(a=>a.cancel());
+    this.zoneBanner.textContent='';
     this.lastSegment='';this.lastProgress=-1;
     this.lastHp=-1;this.hitmarker.classList.remove('active','crit');this.hitmarkerTimer=0;
     this.screenFlash.style.opacity='0';this.flashTimer=0;
@@ -448,9 +542,12 @@ export class GameUI {
     this.zoneBanner.classList.remove('show');this.bannerTimer=0;
     this.elHealthPlate.classList.remove('hp-hit');
     this.elAbilityPlate.classList.remove('proc');this.abilityProcTimer=0;
-    let pad=false;
-    try{pad=navigator.getGamepads?.()?.some(g=>!!g)??false}catch{/* blocked in embedded views */}
-    this.intro.innerHTML=this.isCoarse?
+    this.showStartGuide();
+  }
+
+  private showStartGuide(){
+    const pad=this.padMode;
+    this.intro.innerHTML=this.isCoarse&&!pad?
       '<b>IZQUIERDA</b> Mover　<b>DERECHA</b> Apuntar':
       pad?'<b>LS</b> Mover　<b>A</b> Saltar　<b>RT</b> Disparar　<b>B</b> Deslizar':
       '<b>WASD</b> Mover　<b>ESPACIO</b> Saltar　<b>CLIC</b> Disparar　<b>C</b> Deslizar';
@@ -540,7 +637,7 @@ export class GameUI {
   }
 
   public setPointerHintVisible(show: boolean): void {
-    this.pointerHint.classList.toggle('show', show && !this.isCoarse);
+    this.pointerHint.classList.toggle('show', show && !this.isCoarse && !this.padMode);
   }
 
   private syncActiveWeaponDisplay(wId: WeaponId): void {
@@ -599,7 +696,7 @@ export class GameUI {
       const momPct = Math.max(0, Math.min(100, (speed / 23.5) * 100));
       this.elAbilityBar.style.width = `${Math.round(momPct)}%`;
       const hyper = speed >= 15.0;
-      setText(this.elAbilityStatus,hyper ? `¡VELOZ! ${speed.toFixed(0)}` : this.isCoarse?'DESLIZA + SALTA':'C + ESPACIO');
+      setText(this.elAbilityStatus,hyper ? `¡VELOZ! ${speed.toFixed(0)}` : this.padMode?'B + A':this.isCoarse?'DESLIZA + SALTA':'C + ESPACIO');
       this.elAbilityPlate.classList.toggle('proc', hyper || this.abilityProcTimer > 0);
     } else if (runnerId === 'crisnow') {
       const levelIdx = Math.max(0, Math.min(CRISNOW_ZOOM_LEVELS.length - 1, zoomLevel));
@@ -649,7 +746,7 @@ export class GameUI {
           setText(this.elAmmoState,'SIN MUNICIÓN');
           this.elAmmoState.classList.add('cycling');
         } else if (st.mag <= Math.max(1, Math.floor(st.maxMag * 0.25)) && (!Number.isFinite(st.reserve) || st.reserve > 0)) {
-          setText(this.elAmmoState,this.isCoarse?'RECARGAR':'R · RECARGAR');
+          setText(this.elAmmoState,this.padMode?'X · RECARGAR':this.isCoarse?'RECARGAR':'R · RECARGAR');
           this.elAmmoState.classList.add('cycling');
         } else {
           setText(this.elAmmoState,'LISTO');
@@ -694,7 +791,12 @@ export class GameUI {
     const {mode,elapsed,runner,kills,deaths,restarts,previous,valid,improved,zone}=result;
     const text=(id:string,value:string)=>{document.getElementById(id)!.textContent=value};
     text('vic-mode',MODES[mode].label.toUpperCase()+'  /  '+ZONES[zone].name.toUpperCase());
-    text('vic-title',mode==='campaign'?'NÚCLEO ALCANZADO':'ZONA COMPLETADA');
+    const partial=mode==='practice'&&this.practiceStart>0;
+    const next=document.getElementById('btn-continue-route')!;
+    next.hidden=mode==='campaign'||(mode==='trial'&&zone==='citadel');
+    next.textContent=mode==='practice'?'PROBAR CONTRARRELOJ':'SIGUIENTE ZONA';
+    text('btn-play-again',partial?'REPETIR DESDE EL TRAMO '+(this.practiceStart+1):'JUGAR DE NUEVO');
+    text('vic-title',mode==='campaign'?'NÚCLEO ALCANZADO':partial?'TRAMO COMPLETADO':'ZONA COMPLETADA');
     text('vic-tag',mode==='practice'?'PRÁCTICA':improved?'NUEVA MARCA':'VICTORIA');
     const delta=Math.abs(elapsed-previous).toFixed(2);
     text('victory-sub',mode==='practice'?'Prueba ahora la ruta con los enemigos activos.':

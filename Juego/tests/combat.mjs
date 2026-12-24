@@ -3,7 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {launch,inspectPage} from './browser.mjs';
 import {serve} from '../scripts/serve.mjs';
-const server=await serve();
+const server=await serve(0,true);
 let browser;
 const output=process.argv[2];
 try{
@@ -79,6 +79,64 @@ try{
     if(name==='ospen')assert.equal(data[0],0);else assert.ok(data[0]>4);
     if(name==='nocode')assert.equal(data[1],0);else assert.ok(data[1]>0);
   }
+  const cover=await page.evaluate(()=>{
+    const g=debugGame;
+    game.startGame('wuschelkopf','foundry');
+    g.race.valid=false;
+    place(3,1,-43);
+    const wall=g.world.colliders.find(c=>c.id==='wall_foundry_1');
+    const point=g.camera.position.clone().set(wall.cx,1.9,wall.cz+wall.d*.5);
+    const normal=point.clone().set(0,0,1);
+    const burst=()=>g.detonateExplosive(point,6.8,96,true,normal);
+    burst();
+    const covered=g.hp===g.maxHp && g.motion.vy===0 && !wall.active;
+    burst();
+    return [covered,g.hp<g.maxHp,g.motion.vy>0];
+  });
+  assert.deepEqual(cover,[true,true,true],'El blindaje debe detener el daño y el impulso hasta su destrucción');
+  const destruction=await page.evaluate(()=>{
+    const g=debugGame;
+    game.startGame('wuschelkopf','foundry');
+    place(2.8,1,-36.2,.03);
+    const wall=g.world.colliders.find(c=>c.id==='wall_foundry_1');
+    const lift=g.world.colliders.find(c=>c.id==='mov_foundry_1');
+    const t=g.camera.position.clone();
+    const ray=g.raycastWorld(t,t.clone().set(0,0,-1),10);
+    const up=t.clone().set(0,1,0);
+    const point=t.clone().set(lift.cx,lift.cy+lift.h*.5,lift.cz);
+    const decals=g.decals;
+    const bullet=()=>decals.bulletPool[(decals.bulletIdx-1)%decals.bulletPool.length].mesh;
+    decals.spawn(point,up,'bullet',.32,lift);
+    const mark=bullet();
+    const start=mark.getWorldPosition(t.clone());
+    const before=lift.cx;
+    g.worldTime+=.42;
+    g.updateDynamicColliders(1/120);
+    const end=mark.getWorldPosition(t.clone());
+    const followed=Math.abs(lift.cx-before)>.001&&Math.abs((end.x-start.x)-(lift.cx-before))<1e-6;
+    decals.spawn(ray.point,ray.normal,'bullet',.4,ray.surface);
+    const scar=bullet();
+    const parent=scar.parent===wall.mesh;
+    g.damageDestructible(wall,wall.maxHp);
+    g.race.started=true;
+    g.advance(.17);
+    g.render();
+    return {followed,parent,removed:!wall.mesh.visible&&!wall.active,
+      open:!g.raycastWorld(t,t.clone().set(0,0,-1),5),debris:g.fragments.debris.count};
+  });
+  assert.deepEqual(destruction,{followed:true,parent:true,removed:true,open:true,debris:55});
+  await capture('blindaje');
+  const clear=await page.evaluate(()=>{
+    const g=debugGame;
+    g.advance(1.5);
+    const settled=!g.fragments.debris.visible;
+    game.startGame('wuschelkopf','foundry');
+    const wall=g.world.colliders.find(c=>c.id==='wall_foundry_1');
+    return settled && wall.mesh.visible && wall.active && wall.hp===wall.maxHp &&
+     g.decals.bulletPool.every(d=>!d.mesh.visible);
+  });
+  assert.ok(clear,'Fragmentos y marcas al reiniciar');
+  console.log('OK · Blindaje destruido sin colisión residual. Marcas ancladas al montacargas.');
   const signals=await page.evaluate(()=>{
     const g=debugGame;
     game.startGame('crisnow','spire');

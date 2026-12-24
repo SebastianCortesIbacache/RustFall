@@ -139,6 +139,7 @@ assert(m.z<-1,'Deslizamiento bajo el túnel');
 m.reset(0,0,0);m.sliding=true;
 tick(m,[gate,ground],RUNNERS.wuschelkopf,idle);
 assert(m.sliding && m.x===0,'Sin levantarse dentro de un obstáculo');
+assert(m.eyeLimit(1.54)<gate.cy-gate.h/2-.12,'Cámara por debajo del túnel');
 const ceiling=floor(0,0,3.2,8,8);
 m.reset(0,0,0);m.jump();
 let maxHeight=0;

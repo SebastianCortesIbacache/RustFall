@@ -73,7 +73,7 @@ const scripts=[
   '<script type="module">'+bundle.replace(/<\/script/gi,'<\\/script')+'</script>',
   '<template id="licenses"><pre>'+licenses.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre></template>'
 ].join('\n');
-html=html.replace('<script type="module" src="dist/bundle.js"></script>',()=>scripts);
+html=html.replace(/<script id="rustfall-host" type="module">[\s\S]*?<\/script>/,()=>scripts);
 if(!html.includes('id="rustfall-pack"')||/(?:src|href)="(?:assets|dist)\//.test(html))throw new Error('Referencias externas en el HTML');
 await writeFile(join(out,'RustFall.html'),html);
 await writeFile(join(out,'LICENCIAS.txt'),licenses);

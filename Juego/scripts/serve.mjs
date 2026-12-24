@@ -14,7 +14,7 @@ const types={
   '.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json',
 };
 
-export async function serve(port=0) {
+export async function serve(port=0,dev=false) {
   const server=createServer(async(req,res)=>{
     const reject=code=>{res.writeHead(code);res.end()};
     try {
@@ -25,11 +25,20 @@ export async function serve(port=0) {
       if (rel==='favicon.ico')return reject(204);
       if (!/^(?:index\.html|ui\.css|dist\/bundle\.js|assets\/.+)$/.test(rel)||
           rel.includes('..')||/[\\:\0]/.test(rel))return reject(404);
+      // Test-only inspection hooks never go into the playable release.
+      if(dev && rel==='dist/bundle.js')rel='dist/dev.js';
       const file=resolve(root,rel);
       if(!file.startsWith(root.endsWith(sep)?root:root+sep))return reject(403);
       const info=await stat(file);
       if(!info.isFile())return reject(404);
+      const etag='W/"'+info.size.toString(16)+'-'+info.mtimeMs.toString(16)+'"';
+      if(!req.headers.range && req.headers['if-none-match']===etag){
+        res.writeHead(304,{'ETag':etag,'Cache-Control':'no-cache'});
+        res.end();
+        return;
+      }
       const headers={
+        'ETag':etag,
         'Content-Type':types[extname(file).toLowerCase()]??'application/octet-stream',
         'X-Content-Type-Options':'nosniff','Cache-Control':'no-cache',
         'Accept-Ranges':'bytes','Content-Length':info.size
@@ -63,7 +72,7 @@ export async function serve(port=0) {
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const launch=async(port)=>{
-    try{return await serve(port)}catch(e){
+    try{return await serve(port,process.argv.includes('--dev'))}catch(e){
       if(e.code==='EADDRINUSE' && port<4880)return launch(port+1);
       throw e;
     }

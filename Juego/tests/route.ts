@@ -1,21 +1,34 @@
 // Browser-level traversal using the real motor, projectiles, enemies and checkpoint logic.
-// Only the controller supplies synthetic input. No warps, damage hacks or level edits.
+// The precise route isolates geometry and damage. In the input run, key events
+// and a bounded look delta share one camera for steering and firing.
 import {trackCurveX} from '../src/levelData';
 import {RUNNERS} from '../src/config';
 import {STEP} from '../src/motion';
 import type {RunnerId} from '../src/types';
 
 const gaps=[14,23.8,33.7,141,183.4,208,229.1,244.6,256,267.7,315.3,339.8,358.5,382.7,394.7,407.2,420.4,496.8,528.2,539.3,552.9,575.5];
-export function play(id:RunnerId, start='foundry', debug=false, mode='campaign'){
-  return traverse(id,start,debug,mode,false).next().value;
+export function play(id:RunnerId, start='foundry', debug=false, mode='campaign',offset=0,inputs=false){
+  return traverse(id,start,debug,mode,false,offset,inputs).next().value;
 }
-export function* traverse(id:RunnerId, start='foundry', debug=false, mode='campaign',render=true){
+export function* traverse(id:RunnerId, start='foundry', debug=false, mode='campaign',render=true,offset=0,inputs=false){
   const g=(window as any).debugGame;
   const cfg=RUNNERS[id];
   cancelAnimationFrame(g.rafId);
   g.returnToMenu();
   g.selectMode(mode);g.selectRunner(id);g.selectZone(start);g.startGame();
-  g.switchWeapon(cfg.weapons.indexOf(id==='wuschelkopf'?'chaingun':'blaster'));
+  if(offset){
+    g.pause();
+    document.querySelector<HTMLButtonElement>('#practice-stages button[data-stage="'+offset+'"]')!.click();
+    if(g.checkpoint!==g.race.start+offset||g.screen!=='playing')throw Error('Tramo de práctica incorrecto');
+  }
+  const slot=cfg.weapons.indexOf(id==='wuschelkopf'?'chaingun':'blaster');
+  const key=(code:string,down:boolean)=>{
+    if(g.keys.has(code)!==down)window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,cancelable:true}));
+  };
+  if(inputs){
+    key('Digit'+(slot+1),true);
+    key('Digit'+(slot+1),false);
+  }else g.switchWeapon(slot);
   const p=g.motion;
   const log:string[]=[],points:number[]=[g.checkpoint];
   const history=(msg:string)=>{
@@ -76,21 +89,45 @@ export function* traverse(id:RunnerId, start='foundry', debug=false, mode='campa
         aim=[en.hull.cx,en.hull.cy,en.hull.cz];near=distance;
       }
     }
-    if(aim&&g.weapons.canFire()){
-      const x=aim[0]-p.x,z=p.z-aim[2],y=aim[1]-p.y-g.currentEyeHeight+0.08;
-      g.camera.rotation.set(Math.atan2(y,Math.hypot(x,z)),-Math.atan2(x,z),0);
-      g.fireWeapon();
-    }
-    if(p.grounded&&s-lastJump>4.4){
-      const dist=gaps.find(e=>e-s>-0.25&&e-s<(v>13?3.7:v>11?2.55:1.85));
-      if(dist!==undefined || (s>513.35&&s<516.25)){
-        p.jump();lastJump=s;
+    const gap=gaps.find(e=>e-s>-0.25&&e-s<(v>13?3.7:v>11?2.55:1.85));
+    const jump=p.grounded&&s-lastJump>4.4&&(gap!==undefined||(s>513.35&&s<516.25));
+    if(inputs){
+      // Send controls at 60 Hz through the same handlers used by the player.
+      if(tick%2===0){
+        let view=yaw,pitch=-.1,shoot=false;
+        if(aim){
+          const x=aim[0]-p.x,z=p.z-aim[2],y=aim[1]-p.y-g.currentEyeHeight+.08;
+          const angle=-Math.atan2(x,z);
+          if(wall||sw||Math.abs(yaw-angle)<.36){
+            view=angle;
+            pitch=Math.atan2(y,Math.hypot(x,z));
+            shoot=Math.abs(g.yaw-view)<.029&&Math.abs(g.pitch-pitch)<.034;
+          }
+        }
+        const delta=(x:number)=>Math.max(-46,Math.min(46,Math.round(x/.002)));
+        g.applyLookDelta(delta(g.targetYaw-view),delta(g.targetPitch-pitch),.002);
+        const diff=g.yaw-yaw;
+        key('KeyW',!wait&&Math.cos(diff)>.3827);
+        key('KeyS',!wait&&Math.cos(diff)<-.3827);
+        key('KeyD',!wait&&Math.sin(diff)>.3827);
+        key('KeyA',!wait&&Math.sin(diff)<-.3827);
+        key('KeyC',crouch);
+        key('Space',jump);
+        key('KeyF',shoot);
+        if(jump)lastJump=s;
       }
+    }else{
+      if(aim&&g.weapons.canFire()){
+        const x=aim[0]-p.x,z=p.z-aim[2],y=aim[1]-p.y-g.currentEyeHeight+0.08;
+        g.camera.rotation.set(Math.atan2(y,Math.hypot(x,z)),-Math.atan2(x,z),0);
+        g.fireWeapon();
+      }
+      if(jump){p.jump();lastJump=s}
+      g.keys.clear();
+      if(!wait)g.keys.add('KeyW');
+      if(crouch)g.keys.add('KeyC');
+      g.targetYaw=g.yaw=yaw;g.targetPitch=g.pitch=0;
     }
-    g.keys.clear();
-    if(!wait)g.keys.add('KeyW');
-    if(crouch)g.keys.add('KeyC');
-    g.targetYaw=g.yaw=yaw;g.targetPitch=g.pitch=0;
     if(render)g.advance(STEP);
     else g.stepSimulation(STEP);
     if(p.events.jump)history('jump');

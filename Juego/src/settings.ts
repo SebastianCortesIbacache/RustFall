@@ -47,7 +47,8 @@ export function installSettings(onChange:(patch:Partial<UserSettings>)=>void) {
     nav.className='cfg-tabs';
     const pages=document.createElement('div');
     container.append(nav,pages);
-    for(const [name,rows] of Object.entries(tabs)){
+    const groups=view==='pause'?{...tabs,Tramos:[] as Row[]}:tabs;
+    for(const [name,rows] of Object.entries(groups)){
       const page=document.createElement('div');page.className='cfg-group';
       const tab=document.createElement('button');tab.type='button';tab.textContent=name;
       tab.className='cfg-tab';tab.setAttribute('aria-pressed',String(name==='Sonido'));
@@ -57,6 +58,10 @@ export function installSettings(onChange:(patch:Partial<UserSettings>)=>void) {
         for(const child of nav.children)child.setAttribute('aria-pressed',String(child===tab));
         for(const child of pages.children)(child as HTMLElement).hidden=child!==page;
       });
+      if(name==='Tramos'){
+        tab.id='practice-tab';tab.hidden=true;
+        page.id='practice-stages';
+      }
       for(const row of rows) {
         const id='opt-'+row.id+'-'+view;
         const el=document.createElement('div');
@@ -98,7 +103,11 @@ export function installSettings(onChange:(patch:Partial<UserSettings>)=>void) {
       }
       if(name==='Control'){
         const guide=document.createElement('div');guide.className='cfg-help';
-        guide.innerHTML=matchMedia('(pointer: coarse)').matches?'<b>Izquierda</b> Mover · <b>Derecha</b> Apuntar<br>Arrastra el botón de tiro para apuntar mientras disparas.':'<b>WASD</b> Mover · <b>Espacio</b> Saltar · <b>Mayús / C</b> Deslizar<br><b>Clic / F</b> Disparar · <b>1–3 / Rueda</b> Arma · <b>R</b> Recargar<br><b>Z / Clic derecho</b> Mira de Crisnow · <b>Esc / P</b> Pausa';
+        const basic=matchMedia('(pointer: coarse)').matches?
+          '<b>Izquierda</b> Mover · <b>Derecha</b> Apuntar<br>Arrastra el botón de tiro para apuntar mientras disparas. Pulsa <b>MIRA</b> para cambiar de aumento con Crisnow.':
+          '<b>WASD</b> Mover · <b>Espacio</b> Saltar · <b>Mayús / C</b> Deslizar<br><b>Clic / F</b> Disparar · <b>1–3 / Rueda</b> Arma · <b>R</b> Recargar<br><b>Z / Clic derecho</b> Mira de Crisnow · <b>Esc / P</b> Pausa<br><b>M</b> Silencio · <b>T</b> Reiniciar práctica o contrarreloj';
+        const pad='<b>LS</b> Mover · <b>RS</b> Apuntar · <b>A</b> Saltar · <b>B</b> Deslizar<br><b>RT</b> Disparar · <b>LB / RB</b> Arma · <b>X</b> Recargar<br><b>LT</b> Mira de Crisnow · <b>Y</b> Aumento · <b>Start</b> Pausa';
+        guide.innerHTML='<div class="basic-controls">'+basic+'</div><div class="controller-controls">'+pad+'</div>';
         page.append(guide);
       }
     }

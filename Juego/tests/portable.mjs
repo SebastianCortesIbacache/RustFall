@@ -37,8 +37,8 @@ try{
       return +Math.max(...a.map(Math.abs)).toFixed(5);
     };
     window.decodeCount=0;
-    const decode=AudioContext.prototype.decodeAudioData;
-    AudioContext.prototype.decodeAudioData=async function(...args){
+    const decode=BaseAudioContext.prototype.decodeAudioData;
+    BaseAudioContext.prototype.decodeAudioData=async function(...args){
       const data=await decode.apply(this,args);window.decodeCount++;return data;
     };
   });

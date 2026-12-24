@@ -13,7 +13,7 @@ await build({
   sourcemap: dev ? 'inline' : false,
   legalComments: 'inline',
   charset: 'utf8',
-  outfile: 'dist/bundle.js',
+  outfile: dev?'dist/dev.js':'dist/bundle.js',
   define: { __DEV__: String(dev) },
   logLevel: 'info',
 });

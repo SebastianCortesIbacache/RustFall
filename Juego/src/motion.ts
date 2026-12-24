@@ -272,6 +272,18 @@ export class RunnerMotor {
     this.detach();
   }
 
+  // Allow smooth crouch transitions in open space, but keep the camera and the
+  // firing origin clear of beams even when the slide starts at the last instant.
+  eyeLimit(eye:number):number {
+    if(!this.sliding || eye<=CROUCHED-.15)return eye;
+    for(const b of this.near){
+      const below=b.cy-b.h*.5-this.y;
+      if(below<CROUCHED-EPS||below>=eye+.15||!touches(this.x,this.z,b))continue;
+      eye=below-.15;
+    }
+    return eye;
+  }
+
   private headroom(y: number, height: number): boolean {
     for (const c of this.near) {
       if (c.cy+c.h/2<=y+EPS || c.cy-c.h/2>=y+height-EPS) continue;

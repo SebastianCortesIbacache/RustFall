@@ -106,6 +106,11 @@ body.no-motion #screen-flash {filter:opacity(35%)}
 
 #load-status {font-size:clamp(13px,1.8vw,23px);letter-spacing:.04em}
 #btn-start:disabled {filter:saturate(.85);opacity:.9}
+#load-status[style*="--loaded"]::after {
+  content:"";position:absolute;left:16%;right:16%;height:3px;bottom:12%;
+  background:linear-gradient(to right,#fff3cf var(--loaded),#2b190ccc var(--loaded));
+}
+#btn-worlds-play:disabled,#btn-runners-play:disabled {filter:saturate(.55);opacity:.78;cursor:progress}
 .bulkhead-scroll {touch-action:pan-y;overscroll-behavior:contain}
 .subpanel-footer .btn-primary,.subpanel-footer .btn-secondary{white-space:nowrap}
 .modes-block{display:flex;gap:18px;align-items:center;margin-bottom:16px}
@@ -181,6 +186,8 @@ body.no-motion #screen-flash {filter:opacity(35%)}
 #hud .hud-top-right button,#hud .hud-plate {border-radius:2px}
 #hud .hud-top-right button:hover{background:#46270f;border-color:var(--accent)}
 #hud:has(#race-start:not([hidden])) #zone-banner{opacity:0}
+/* Keep the combat layout available between the title and the first frame. */
+#hud:not(.visible,.preparing){display:block;visibility:hidden}
 #hud.preparing{display:block;opacity:.01;pointer-events:none}
 #hud.preparing :is(#zone-banner,#ability-toast,#hitmarker){opacity:1!important;transition:none}
 #hud #zone-banner,#hud #ability-toast{border-radius:2px;box-shadow:0 3px 0 #0006}
@@ -360,3 +367,42 @@ body.no-motion #screen-flash {filter:opacity(35%)}
   #hud .zone-label{font-size:8px;letter-spacing:.07em}
   #hud .timer-plate{padding-inline:6px}
 }
+/* Segment selection doubles as the practice transport on touch screens. */
+.cfg-tabs.has-practice{grid-template-columns:repeat(4,minmax(0,1fr))}
+#practice-tab[hidden],#btn-continue-route[hidden]{display:none}
+#practice-stages button{
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;
+  padding:12px 18px;background:linear-gradient(125deg,#1c262e,#11161e);color:#fbf5eb;
+  border:1px solid #49525e;text-align:left;font:600 15px 'ChakraPetch',sans-serif;
+  cursor:pointer;border-radius:3px
+}
+#practice-stages button span{font:700 18px 'SpaceMono',monospace;color:#ffb976}
+#practice-stages button small{font:700 12px 'ChakraPetch',sans-serif;color:#a9c5d5}
+#practice-stages button:is(:hover,[aria-pressed=true]){border-color:#ef904b;background:linear-gradient(118deg,#482916,#26252a)}
+#practice-stages button[aria-pressed=true] small{color:#ffb471}
+#victory-overlay #btn-continue-route{color:#ffe5ae;border-color:#bd874d}
+@media(max-width:640px),(max-height:520px){
+  .cfg-tabs.has-practice{gap:3px}
+  .cfg-tabs.has-practice .cfg-tab{font-size:10px;padding-inline:2px;letter-spacing:0}
+  #practice-stages button{font-size:12px;padding:10px;gap:7px}
+  #practice-stages button small{font-size:10px}
+  #practice-stages button span{font-size:14px}
+}
+@media(orientation:landscape) and (max-height:520px){
+  #victory-overlay .cta-row-stack:has(#btn-continue-route:not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  #victory-overlay .cta-row-stack button{padding:5px 9px;font-size:11px}
+}
+#menu-view-home [role=alert]{padding:28px;color:#efe8dc;line-height:1.5;letter-spacing:.02em;text-align:center}
+#menu-view-home [role=alert] h2{font-weight:700;font-size:clamp(18px,3vw,30px);color:#ff9c51}
+#menu-view-home [role=alert] p{font-size:clamp(14px,2vw,19px);text-wrap:balance}
+.controller-controls,.pad-controls .basic-controls{display:none}
+.pad-controls .controller-controls{display:block}
+#graphics-recovery {
+  background:linear-gradient(160deg,#242b31,#0b0f12);
+  color:#e2ebee;border:1px solid #676867;border-top:3px solid #fa9c43;
+  padding:clamp(18px,3vw,36px);margin:auto;width:min(450px,87vw);box-shadow:0 12px 80px #000b;
+}
+#graphics-recovery::backdrop{background:rgb(3 6 9 / .86)}
+#graphics-recovery h2{font:700 22px/1.24 ChakraPetch,sans-serif;text-transform:uppercase;color:#ffcf8b}
+#graphics-recovery p{font:500 16px/1.42 ChakraPetch,sans-serif;margin:.85em 0}
+#graphics-recovery button{width:100%}

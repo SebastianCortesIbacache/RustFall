@@ -19,12 +19,20 @@ async function bootstrap(): Promise<void> {
 
 bootstrap().catch((err) => {
   console.error('Error al iniciar RustFall:', err);
-  const button = document.getElementById('btn-start') as HTMLButtonElement;
-  if (button) {
-    button.textContent = 'ERROR AL CARGAR · REINTENTAR';
-    button.disabled = false;
-    button.onclick = () => location.reload();
-  }
-  const status = document.getElementById('load-status');
-  if (status) status.textContent = location.protocol === 'file:' ? 'Inicia el juego con Jugar RustFall.cmd' : 'Comprueba WebGL 2 y vuelve a intentarlo.';
+  const panel=document.querySelector<HTMLElement>('#menu-view-home .industrial-hub');
+  if(!panel)return;
+  document.querySelectorAll('.overlay').forEach(o=>o.classList.toggle('visible',o.id==='title-overlay'));
+  const title=document.getElementById('title-overlay')!;
+  title.inert=false;
+  title.dataset.view='home';
+  panel.setAttribute('role','alert');
+  const retry=document.createElement('button');
+  retry.className='hub-btn-primary';
+  retry.textContent='REINTENTAR';
+  retry.onclick=()=>location.reload();
+  const status=document.createElement('p');
+  status.textContent=String(err).toLowerCase().includes('webgl')?
+    'No se pudo iniciar el motor 3D. Comprueba que WebGL 2 y la aceleración gráfica están disponibles.':
+    'La carga de RustFall se interrumpió. Comprueba los archivos del juego y vuelve a intentarlo.';
+  panel.replaceChildren(status,retry);
 });

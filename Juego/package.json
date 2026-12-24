@@ -17,6 +17,17 @@
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
     "start": "node scripts/serve.mjs",
-    "test": "node scripts/test.mjs"
+    "test": "node scripts/test.mjs",
+    "build:dev": "node scripts/build.mjs --dev",
+    "dev": "npm run build:dev && node scripts/serve.mjs --dev",
+    "portable": "npm run build && node scripts/portable.mjs",
+    "assets:images": "node scripts/pack-textures.mjs",
+    "assets:audio": "python scripts/pack_audio.py",
+    "test:routes": "npm run build:dev && node tests/route.mjs && node tests/route.mjs inputs && node tests/route.mjs matrix",
+    "test:browser": "npm run test:routes && node tests/combat.mjs && node tests/controls.mjs && node tests/modes.mjs && node tests/recovery.mjs",
+    "test:offline": "npm run portable && node tests/portable.mjs",
+    "verify": "npm run check && npm test && npm run portable && node tests/server.mjs && npm run test:browser && node tests/portable.mjs",
+    "profile": "npm run build:dev && node tests/route.mjs profile",
+    "test:startup": "npm run build && node tests/startup.mjs"
   }
 }

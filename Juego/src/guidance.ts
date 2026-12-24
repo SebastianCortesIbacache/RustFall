@@ -41,7 +41,7 @@ export class RouteGuidance {
     el.hidden=false;
   }
 
-  update(camera:THREE.PerspectiveCamera,cp:number,meters:number,enabled:boolean,scoped:boolean,touch:boolean){
+  update(camera:THREE.PerspectiveCamera,cp:number,meters:number,enabled:boolean,scoped:boolean,touch:boolean,pad:boolean){
     if(!enabled){
       if(this.shown)for(const m of this.markers)m.hidden=true;
       this.shown=false;return;
@@ -63,14 +63,14 @@ export class RouteGuidance {
     let text=LEVEL_PORTALS[cp].hint;
     const s=meters;
     if(cp===0){
-      if(s<17)text=touch?'Corre y pulsa SALTAR al llegar a las flechas.':'Corre y pulsa Espacio al llegar a las flechas amarillas.';
+      if(s<17)text=pad?'Corre y pulsa A al llegar a las flechas amarillas.':touch?'Corre y pulsa SALTAR al llegar a las flechas.':'Corre y pulsa Espacio al llegar a las flechas amarillas.';
       else if(this.walls.get('wall_foundry_1')?.active)text='Dispara a la diana del muro. Sigue saltando entre plataformas.';
       else text='Cruza el aro para recuperar salud y fijar tu reaparición.';
     }else if(cp===2){
       text=s<82?'Rojo detiene el paso. Cruza en verde antes del aviso ámbar.':
         count?'Dispara al núcleo rojo para desplegar el puente.':'Puente activo. Cruza hacia la Aguja.';
     }else if(cp===3){
-      text=s<136.3?(touch?'Mantén DESLIZAR bajo los dos haces.':'Mantén C o Mayús bajo los dos haces.'):'Suelta el deslizamiento y salta desde la franja amarilla.';
+      text=s<136.3?(pad?'Mantén B bajo los dos haces.':touch?'Mantén DESLIZAR bajo los dos haces.':'Mantén C o Mayús bajo los dos haces.'):'Suelta el deslizamiento y salta desde la franja amarilla.';
     }else if(cp===4&&s>168){
       text='Al aterrizar, salta hasta la plataforma de las dos torres.';
     }else if(cp===5){

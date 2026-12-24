@@ -891,7 +891,7 @@ export async function buildWorld(scene: THREE.Scene, progress?:(done:number,tota
   logoTex.anisotropy = 4;
   allTextures.push(logoTex);
   const scenicColliders: ScenicCollider[] = [];
-  const {rotors,vents}=buildFactory({batches,colliders,scenic:scenicColliders,signs,hazard,walls:zoneWallMats,pipeTextures:[pipeTexA,pipeTexB],logo:logoTex});
+  const {rotors,vents,rotor}=buildFactory({batches,colliders,scenic:scenicColliders,signs,hazard,walls:zoneWallMats,pipeTextures:[pipeTexA,pipeTexB],logo:logoTex});
 
   // Jump Pads — mapped cleanly to the circular RF-JP-08 Kinetic Launch Pad on the left half of prop_jump_pad.jpg
   const jumpPadRings: THREE.Mesh[] = [];
@@ -1685,6 +1685,7 @@ export async function buildWorld(scene: THREE.Scene, progress?:(done:number,tota
     const time=visualTime;
     air.update(time,currentZone,dt);
     machines.update(time,skyDome.position.z,detail);
+    rotor.rotation.z=-time*.29;
     for (const laser of lasers) updateCurtain(laser,simulationTime);
     skyMat.uniforms.uTime.value = time;
     magmaMat.uniforms.uTime.value = time;

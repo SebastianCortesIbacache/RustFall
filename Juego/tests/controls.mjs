@@ -5,7 +5,7 @@ import {launch,inspectPage} from './browser.mjs';
 import {serve} from '../scripts/serve.mjs';
 
 const out=process.argv[2];
-const server=await serve();
+const server=await serve(0,true);
 let browser;
 const open=async page=>{
   await page.goto(server.url,{timeout:120000});
@@ -56,6 +56,8 @@ async function desktop(){
   await setPad([0]);assert.equal(await state(page),'playing');
   // A held from the menu must not consume the first jump or start the stopwatch.
   assert.equal(await page.evaluate(()=>debugGame.elapsed),0);
+  assert.match(await page.locator('#race-start').textContent(),/RT/);
+  assert.match(await page.locator('#hud-zoom-pill').textContent(),/LT/);
   await setPad();await setPad([6]);
   assert.equal(await page.evaluate(()=>debugGame.zoomed),true);
   await setPad([6,3]);assert.equal(await page.evaluate(()=>debugGame.zoomLevel),1);
@@ -74,6 +76,12 @@ async function desktop(){
   assert.equal(await page.evaluate(()=>debugGame.elapsed),before);
   assert.equal(await page.evaluate(()=>debugGame.radio.active.size),0);
   await press(9);assert.equal(await state(page),'playing');
+  await page.evaluate(()=>{window.pad.connected=false});
+  await frames(page);
+  assert.equal(await state(page),'paused','Desconectar el mando debe pausar la carrera');
+  assert.match(await page.locator('#hud-zoom-pill').textContent(),/RUEDA/);
+  await page.evaluate(()=>{window.pad.connected=true});
+  await frames(page);await key('p');assert.equal(await state(page),'playing');
   await key('p');assert.equal(await state(page),'paused');
   await page.locator('#btn-menu').click();assert.equal(await state(page),'title');
   await page.locator('#btn-open-settings').click();
@@ -91,6 +99,17 @@ async function desktop(){
   await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
   assert.equal(await state(page),'paused');
   await capture(page,'pause');
+  await page.locator('#btn-menu').click();
+  await page.locator('#btn-open-runners').click();
+  await page.locator('[data-runner=ospen]').click();
+  await page.locator('#btn-runners-play').click();
+  await frames(page,4);
+  const ability=page.locator('#hud-ability-status');
+  assert.equal(await ability.textContent(),'C + ESPACIO');
+  await press(5);
+  assert.equal(await ability.textContent(),'B + A');
+  await key('1');await frames(page);
+  assert.equal(await ability.textContent(),'C + ESPACIO');
   assert.deepEqual(errors,[]);
   console.log('OK · Teclado, mando estándar emulado, selección, mira, armas, salto, pausa y reinicio.');
   await page.close();

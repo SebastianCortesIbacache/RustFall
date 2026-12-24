@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ZONES } from './config';
 import type { ZoneId } from './types';
 
-const captions = ['SALTA','DESLÍZATE','DISPARA','PELIGRO','PROPULSOR','ESPERA','AVANZA','META','PRENSA','DOBLE CIERRE','PUENTE','SERVICIO'];
+const captions = ['SALTA','DESLÍZATE','DISPARA','PELIGRO','PROPULSOR','ESPERA','AVANZA','META','NÚCLEO','PRENSA','DOBLE CIERRE','PUENTE','SERVICIO'];
 const sectors: Record<ZoneId,string> = {
   foundry:'FUNDICIÓN', spire:'AGUJA', void:'VACÍO', reactor:'REACTOR', citadel:'CIUDADELA'
 };

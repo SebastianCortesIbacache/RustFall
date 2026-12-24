@@ -362,5 +362,65 @@ export function buildFactory({batches,colliders,scenic,walls,pipeTextures,logo,s
     if (c.kind!=='bridge')continue;
     signs.mount(parent,'PUENTE',c.x,c.y+c.h/2+0.016,c.z+c.d/2+1.16,3.2,1.02,-pi/2);
   }
-  return {rotors,vents};
+  // The amber core is deliberately visible from the last jump. Its bulkheads
+  // sit behind the checkpoint and the vertical pylons cover only the side bays.
+  const end=LEVEL_PORTALS[LEVEL_PORTALS.length-1];
+  const {x,y,z}=end;
+  const cy=y+2.82;
+  const rear=z-2.3;
+  block(walls.citadel,x,y+6,z-4.1,23,17,3,'citadel',false);
+  const halo=(radius:number,width:number,mat:THREE.Material,offset:number)=>{
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,width,6,56),mat);
+    ring.position.set(x,cy,rear+offset);parent.add(ring);
+  };
+  halo(5.34,.67,dark,.11);
+  halo(5.81,.31,trim,.46);
+  halo(5.71,.082,amber,.79);
+  halo(4.32,.36,trim,.35);
+  halo(4.11,.083,hot,.61);
+  for(let i=0;i<28;i++){
+    const a=i*pi/14,dx=Math.sin(a),dy=Math.cos(a);
+    if(cy+dy*5.4<y-.1)continue;
+    const arm=solid(parent,trim,x+dx*5.31,cy+dy*5.31,rear+.32,.86,2.8,.71);
+    arm.rotation.z=-a;
+    const cap=solid(parent,i%2===0?amber:hot,x+dx*6.28,cy+dy*6.28,rear+.72,.55,.2,.08);
+    cap.rotation.z=-a;
+    const rib=solid(parent,dark,x+dx*4.24,cy+dy*4.24,rear+.82,.44,.72,.25);
+    rib.rotation.z=-a;
+  }
+  const rotor=new THREE.InstancedMesh(new THREE.TorusGeometry(5.09,.092,6,10,pi/9),amber,12);
+  rotor.name='Anillo de confinamiento';
+  const m=new THREE.Matrix4();
+  for(let i=0;i<12;i++)rotor.setMatrixAt(i,m.makeRotationZ(i*pi/6));
+  rotor.position.set(x,cy,rear+.95);batches.addMoving(rotor);
+  for(const side of [-1,1]){
+    const bx=x+side*7.45;
+    block(walls.citadel,bx,y+5.9,z-2.15,2.82,11.8,5.2,'citadel');
+    for(const r of [-1,1]){
+      solid(parent,trim,bx+r*1.24,y+5.9,z+.57,.24,11.8,.35);
+      solid(parent,light.citadel,bx+r*1.16,y+6.5,z+.77,.083,10.45,.08);
+    }
+    solid(parent,dark,bx,y+5.83,z+.54,1.92,10.94,.15);
+    for(let i=0;i<13;i++){
+      const slat=solid(parent,pipes[0],bx,y+1.38+i*.7,z+.68,1.83,.51,.39);
+      slat.rotation.x=-.25;
+      solid(parent,i%3===0?amber:light.citadel,bx,y+1.09+i*.7,z+.72,1.58,.141,.17);
+    }
+    for(const h of [1.2,10.9])solid(parent,hazard,bx,y+h,z+.91,2.69,.51,.26);
+    vents.push({x:bx,y:y+1.5,z:z+1.1,hot:true,scale:1.25});
+    for(let i=0;i<12;i++){
+      solid(parent,i%3===2?amber:trim,x+side*2.68,y+.011,z+2.6+i*1.92,.105,.02,1.36);
+    }
+    for(let j=0;j<4;j++){
+      const start=x+side*3.36;
+      const pz=z+3.55+j*4.04;
+      const stripe=solid(parent,amber,start,y+.012,pz,.14,.02,1.12);
+      stripe.rotation.y=side*.69;
+    }
+  }
+  block(trim,x,y+6.49,z-.18,6.21,1.49,1.23,'citadel',false);
+  signs.mount(parent,'NÚCLEO',x,y+6.49,z+.45,5.94,1.4);
+  signs.mount(parent,'META',x,y+.013,z+5.0,4.2,1.29,-pi/2);
+  signs.mount(parent,'arrow',x,y+.013,z+8.8,3.15,.94,-pi/2);
+  return {rotors,vents,rotor};
 }
